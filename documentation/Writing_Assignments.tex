@@ -83,6 +83,59 @@ branch per person; do not edit someone else's subsection without telling them.
 \end{notebox}
 
 %-----------------------------------------------------------------------
+\section*{Start here --- about fifteen minutes}
+
+Do these before writing anything. They are quick, and skipping them is how two
+people end up writing the same paragraph with different notation.
+
+\begin{enumerate}[leftmargin=*,itemsep=3pt]
+  \item \textbf{Pull.} \texttt{git pull upstream main}. The templates, the
+        transfer-learning tutorial and the analysis scripts all changed on
+        16 December.
+  \item \textbf{Compile \texttt{main.tex} once, unmodified}, and read your own
+        subsection's guidance box in the rendered PDF rather than in the source.
+        They are much easier to read typeset.
+  \item \textbf{Read Section 2.1} (overview of the closed loop) whoever you are.
+        It is the shared vocabulary for everything else, and every other Methods
+        subsection assumes it.
+  \item \textbf{Skim the notation macros} in the preamble, between
+        \texttt{\% NOTATION} and the end of the block. If a symbol already
+        exists, use it. Introducing a second symbol for the same quantity is the
+        most common thing we will have to undo at the cross-read.
+  \item \textbf{Claim your subsections} by putting your initials next to them in
+        the status tables in Section 3.1, so nobody doubles up.
+\end{enumerate}
+
+%-----------------------------------------------------------------------
+\section*{Where the project stands}
+
+Context for what you are describing. Fuller detail is in the snapshot box at the
+top of \texttt{main.tex}.
+
+\vspace{0.4em}
+\noindent
+\begin{tabular}{@{}lp{11.4cm}@{}}
+\toprule
+\textbf{Stage} & \textbf{State} \\
+\midrule
+Calibration & \done\ Both targets. p38 $n = 3{,}775$ actives, CDK2
+  $n = 1{,}331$. $\tau = 0.30$ chosen. \\
+p38 generation & \done\ $4{,}845$ valid unique molecules. \\
+p38 docking & \done\ $3{,}136$ scored ($64.7\%$); shown valid for selection. \\
+p38 gating & \done\ $420$ passed the gate; corpus of $K = 200$ built. \\
+p38 fine-tune & \todo\ Not yet run. Config and job script are ready. \\
+CDK2 generation & \done\ $4{,}877$ valid unique molecules. \\
+CDK2 docking & \todo\ \textbf{Not started. Blocks everything downstream.} \\
+Iteration 2 & \todo\ Neither target. \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.5em}
+\noindent
+Nothing in the Methods section depends on the two outstanding runs. That is why
+this writing can happen now.
+
+%-----------------------------------------------------------------------
 \section*{The one thing blocking everything else}
 
 \begin{warnbox}[CDK2 iteration-1 docking has not been run --- Ali]
@@ -103,6 +156,7 @@ p38.
 %-----------------------------------------------------------------------
 \section*{Milestones}
 
+\vspace{0.4em}
 \noindent
 \begin{tabular}{@{}llp{9.6cm}@{}}
 \toprule
@@ -131,11 +185,56 @@ Methods comes first deliberately: it is the easier of the two to write, it is
 entirely determined by work already done, and drafting it surfaces the parameter
 values the Introduction needs to be accurate about.
 
+\begin{notebox}[The week of the 22nd]
+The gap between the two drafting deadlines covers the holiday, and the plan
+assumes very little gets done in it. That is why Methods --- the larger share of
+the work --- is due on the 22nd and the Introduction is not due until the 29th.
+If you are going to be away, say so now and we will move your sections rather
+than discover it on the 30th.
+\end{notebox}
+
+%-----------------------------------------------------------------------
+\section*{How long each piece should be}
+
+Rough targets, so you can plan rather than discover the scope while writing.
+Paragraph counts come from the guidance boxes in \texttt{main.tex}; these are
+the same numbers gathered in one place.
+
+\vspace{0.4em}
+\noindent
+\begin{tabular}{@{}llp{6.9cm}@{}}
+\toprule
+\textbf{\S} & \textbf{Length} & \textbf{Shape} \\
+\midrule
+1.2 & 3--4 paragraphs & Review, organised by representation and objective \\
+1.3 & 3 paragraphs & Argument for Boltz-2, fair to alternatives \\
+1.5 & 2 paragraphs & Justification, two targets \\
+1.6 & 2 paragraphs & Conceptual, what rediscovery does and does not show \\
+2.1 & 2--3 paragraphs + figure & Orientation \\
+2.2 & 3--4 paragraphs & Procedural, heavy on exact settings \\
+2.3 & 2--3 paragraphs & Procedural \\
+2.4 & 3 paragraphs & Procedural plus cost \\
+2.5 & 2--3 paragraphs & Procedural plus one decision \\
+2.6 & 1--2 paragraphs & Mostly equations, already drafted \\
+2.8 & 2 paragraphs + table & Procedural \\
+2.9 & 1--2 paragraphs & Definitions only \\
+2.10 & 4--5 paragraphs & Definitions, the longest Methods subsection \\
+2.11 & 1--2 paragraphs + table & Versions and environment \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.5em}
+\noindent
+Totals are roughly four pages of Methods and three of Introduction. If a
+subsection is running at double its target, that usually means it has absorbed
+material belonging to a neighbour --- check before cutting.
+
 %-----------------------------------------------------------------------
 \section*{Assignments}
 
 \subsection*{Michael --- generation and scoring stack}
 
+\vspace{0.4em}
 \noindent
 \begin{tabular}{@{}llp{8.0cm}@{}}
 \toprule
@@ -163,6 +262,7 @@ size, it explains why iteration 1 truncated, and a reviewer asking "why only
 
 \subsection*{Ali --- calibration, selection, and the CDK2 run}
 
+\vspace{0.4em}
 \noindent
 \begin{tabular}{@{}llp{8.0cm}@{}}
 \toprule
@@ -192,6 +292,7 @@ AUROC to the calibration box in Results.
 
 \subsection*{Faith --- iterative chemical analysis}
 
+\vspace{0.4em}
 \noindent
 \begin{tabular}{@{}lp{3.9cm}p{7.6cm}@{}}
 \toprule
@@ -253,5 +354,41 @@ procedure --- the absence belongs in Results and in the status tables, not here.
 Do not write Methods conditionally (``we will run\ldots''); it reads as a protocol
 rather than a paper and has to be rewritten later.
 \end{warnbox}
+
+%-----------------------------------------------------------------------
+\section*{If you get stuck}
+
+Three things stall this kind of writing, and all three are faster to resolve
+than to work around.
+
+\begin{itemize}[leftmargin=*,itemsep=3pt]
+  \item \textbf{You cannot find a number.} Do not estimate it and do not leave
+        it vague. Every value we have is in the repository, under
+        \texttt{threshold/} or \texttt{iterations/}. If it is genuinely not
+        there, mark it \texttt{\textbackslash FILL\{\}} and flag it --- a
+        missing number is a small problem, an invented one is a retraction.
+  \item \textbf{You are not sure whether something counts as Methods or
+        Results.} Rule of thumb: if it would change when the experiment is
+        re-run, it is Results. Parameters, procedures and definitions are
+        Methods even when the experiment has not been run yet.
+  \item \textbf{Your subsection overlaps someone else's.} Say so early. Two
+        people writing the same material in different notation costs more to
+        reconcile at the cross-read than it costs to settle now.
+\end{itemize}
+
+\begin{notebox}[One thing worth knowing before you write about scoring]
+The calibration results carry a tension the paper has to state rather than
+smooth over: Boltz-2 separates binders from non-binders extremely well (AUROC
+$0.983$ on p38) but predicts potency only weakly (Pearson $r \approx 0.3$, mean
+absolute error about one $\log$ unit, i.e.\ a factor of ten in $\mathrm{IC}_{50}$).
+
+\smallskip
+Since the score ranks molecules within the gated pool using the weaker of the
+two outputs, the gate does most of the real work and a rise in mean score is
+softer evidence than it appears. Anyone writing 1.3, 2.4, 2.5 or 2.10 should
+have this in mind. It is a perfectly publishable limitation --- roughly what
+affinity predictors achieve on chemotype-diverse sets --- and it is only a
+problem if the paper implies otherwise.
+\end{notebox}
 
 \end{document}
