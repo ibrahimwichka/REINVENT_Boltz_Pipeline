@@ -35,6 +35,7 @@
 
 %---------------------------------------------------------------- floats
 \usepackage{graphicx}
+\graphicspath{{figures/}{../analysis/}}
 \usepackage{booktabs}
 \usepackage{longtable}
 \usepackage{array}
@@ -908,6 +909,24 @@ CDK2       & 1 & 4{,}877 & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} \\
 For p38 MAPK14 iteration 1, none of the three tests rejected the null
 (\cref{tab:coverage}), so the $3{,}136$ scored molecules were treated as a
 random sample of the $4{,}845$ generated and selection proceeded on that subset.
+\Cref{fig:coverage} presents the same evidence graphically.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{P38_MAPK14_coverage_feasibility.pdf}
+\caption{Validity of selection under incomplete scoring coverage, p38 MAPK14
+iteration 1. (A) Scored fraction by position in the generation output; scoring
+halted on elapsed time, leaving an unscored interval. (B) Generation index
+against $\pbind$ with binned medians; no monotone trend. (C) Empirical CDFs of
+$\pbind$ for the earlier- and later-indexed halves of the scored set.
+(D) $\pbind$ for the calibration actives against generated molecules, with the
+gate $\tau = 0.30$ marked. (E) Molecules passing the gate as a function of
+$\tau$, against the selected and the originally planned $\Kk$. (F) Predicted
+$\ICfifty$ of the $200$ selected molecules. Panels B and C are the bias tests
+tabulated in \cref{tab:coverage}; panel E shows the one cost incomplete
+coverage does impose.}
+\label{fig:coverage}
+\end{figure}
 
 \begin{guide}[The consequence you must also report --- it is not zero]
 Incomplete coverage does not bias the selection, but it does \emph{shrink the
@@ -1214,7 +1233,15 @@ Glyphs: \done\ complete and pushed to \texttt{main}\quad
 \blocked\ blocked or failed\quad
 \notstarted\ not started.
 Add a new row for each iteration as it begins. The "Owner" column is who to ask
-when something in that row is unclear six weeks from now.
+when something in that row is unclear six weeks from now --- fill it with
+initials in your working copy; replace them with roles, or delete the column,
+before the manuscript is circulated outside the group.
+
+\smallskip
+\textbf{Status as of \FILL{16 Dec 2026}} is entered below. The one row that
+gates everything else is CDK2 iteration 1 docking: until it exists there is no
+CDK2 gated pool, no CDK2 fine-tune, and no cross-target comparison
+(\cref{sec:results:cross}), which is a two-target claim.
 \end{guide}
 
 \begin{table}[h]
@@ -1226,12 +1253,17 @@ when something in that row is unclear six weeks from now.
 \toprule
 Iter & Stage set & Gen & Dock & Gate + TL & Chem.\ analysis & Last update \\
 \midrule
-0 & calibration ($\tau$) & --- & \wip\ (\FILL{MB}) & --- & \notstarted & \FILL{date} \\
-1 & prior sampling       & \done\ (\FILL{}) & \wip\ (\FILL{}) & \notstarted & \notstarted & \FILL{date} \\
-2 & \FILL{}              & \notstarted & \notstarted & \notstarted & \notstarted & \FILL{date} \\
+0 & calibration ($\tau$) & --- & \done\ (\FILL{}) & --- & \notstarted & \FILL{date} \\
+1 & prior sampling       & \done\ (\FILL{}) & \done\textsuperscript{a} (\FILL{}) & \wip\ (\FILL{}) & \notstarted & \FILL{date} \\
+2 & post-TL sampling     & \notstarted & \notstarted & \notstarted & \notstarted & \FILL{date} \\
 3 & \FILL{}              & \notstarted & \notstarted & \notstarted & \notstarted & \FILL{date} \\
 \bottomrule
 \end{tabular}
+
+\smallskip
+{\footnotesize\textsuperscript{a}$64.7\%$ coverage; shown valid for selection
+in \cref{sec:methods:coverage}. Corpus of $\Kk = 200$ built; fine-tune not yet
+run.}
 \end{table}
 
 \begin{table}[h]
@@ -1243,12 +1275,17 @@ Iter & Stage set & Gen & Dock & Gate + TL & Chem.\ analysis & Last update \\
 \toprule
 Iter & Stage set & Gen & Dock & Gate + TL & Chem.\ analysis & Last update \\
 \midrule
-0 & calibration ($\tau$) & --- & \wip\ (\FILL{AK}) & --- & \notstarted & \FILL{date} \\
-1 & prior sampling       & \done\ (\FILL{}) & \wip\ (\FILL{}) & \notstarted & \notstarted & \FILL{date} \\
-2 & \FILL{}              & \notstarted & \notstarted & \notstarted & \notstarted & \FILL{date} \\
+0 & calibration ($\tau$) & --- & \done\ (\FILL{}) & --- & \notstarted & \FILL{date} \\
+1 & prior sampling       & \done\ (\FILL{}) & \blocked\textsuperscript{b} (\FILL{}) & \notstarted & \notstarted & \FILL{date} \\
+2 & post-TL sampling     & \notstarted & \notstarted & \notstarted & \notstarted & \FILL{date} \\
 3 & \FILL{}              & \notstarted & \notstarted & \notstarted & \notstarted & \FILL{date} \\
 \bottomrule
 \end{tabular}
+
+\smallskip
+{\footnotesize\textsuperscript{b}Not started. $4{,}877$ molecules are generated
+and waiting; no \texttt{docked\_scores.csv} exists. This is the project's
+critical path.}
 \end{table}
 
 \noindent
@@ -1275,7 +1312,7 @@ $\Tbar_t$ & $\Tstar_t$ & Hits & $D_t$ & $\overline{\QEDs}$ & $\overline{\SAscore
 \midrule
 \multirow{4}{*}{p38 MAPK14}
  & 0\textsuperscript{a} & --- & --- & --- & --- & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} \\
- & 1 & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} \\
+ & 1 & 4{,}845\textsuperscript{b} & 420\textsuperscript{b} & 200 & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} \\
  & 2 & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} \\
  & 3 & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} \\
 \midrule
@@ -1290,6 +1327,10 @@ $\Tbar_t$ & $\Tstar_t$ & Hits & $D_t$ & $\overline{\QEDs}$ & $\overline{\SAscore
   metrics computed on $\Kk$ molecules sampled from} \\
 \multicolumn{12}{l}{\footnotesize
   \phantom{a}the untouched prior. Every claim of improvement is relative to this row.} \\
+\multicolumn{12}{l}{\footnotesize
+  \textsuperscript{b}$|\Passed_1|$ is over the $3{,}136$ molecules actually
+  scored ($64.7\%$ coverage), not all $4{,}845$; see
+  \cref{sec:methods:coverage}.} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1312,7 +1353,58 @@ for that target. Either is a publishable finding. Burying it is not an option,
 because a reader can tell from the correlation plot.
 \end{yourturn}
 
-\TODO{calibration results}
+\begin{guide}[Measured values --- these are in the repository already]
+The numbers below come from \texttt{threshold/<TARGET>/calibration\_results.csv}
+($n = 3{,}775$ p38 actives, $n = 1{,}331$ CDK2 actives). Write the prose around
+them; do not re-derive them.
+
+\smallskip
+\noindent\scriptsize
+\begin{tabular}{p{3.0cm}p{3.1cm}p{3.1cm}p{5.4cm}}
+\toprule
+Quantity & p38 MAPK14 & CDK2 & What it says \\
+\midrule
+AUROC, actives vs.\ generated background & $0.983$ & \FILL{pending} & Binder/non-binder discrimination is essentially solved \\
+Median $\pbind$, actives & $0.824$ & $0.734$ & Well above any candidate $\tau$ \\
+Recall at $\tau = 0.30$ & $96.7\%$ & $89.7\%$ & The gate discards few true actives \\
+Pearson $r$, predicted vs.\ measured $\pICfifty$ & $0.273$ & $0.331$ & \textbf{Potency regression is weak} \\
+Spearman $\rho$ & $0.287$ & $0.351$ & Rank correlation is no better \\
+MAE & $1.00$ log unit & $1.00$ log unit & Typical error is a factor of $10$ in $\ICfifty$ \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+\smallskip
+CDK2's AUROC is marked pending because it needs a generated background to score
+against, and CDK2 iteration-1 docking has not been run
+(\cref{tab:status-cdk2}). Compute it the moment that file exists.
+\end{guide}
+
+\begin{guide}[The thing this subsection must not soften]
+These two results point in opposite directions and the paper is stronger for
+saying so plainly. Boltz-2 \emph{classifies} superbly here (AUROC $0.983$) and
+\emph{ranks potency} poorly ($r \approx 0.3$, MAE $1$ log unit). That is not a
+footnote: the scoring function in \cref{eq:score} uses the regression head to
+order molecules within the gated pool, so the top-$K$ ordering rests on the
+weaker of the model's two outputs.
+
+\smallskip
+Three consequences to state explicitly, here or in the Discussion:
+\begin{itemize}\itemsep1pt
+  \item The gate $\pbind \ge \tau$ is doing most of the real work; ranking
+        inside the pool is comparatively noisy.
+  \item An improvement in $\bar{S}$ across iterations is therefore weaker
+        evidence than an improvement in gate pass-rate or in $\Tbar_t$.
+  \item A reviewer who sees only the AUROC will assume the potency numbers are
+        trustworthy. Report both, adjacent, in the same paragraph.
+\end{itemize}
+A correlation of $r \approx 0.3$ on a chemotype-diverse ChEMBL set is not an
+anomaly --- it is roughly what affinity predictors achieve on diverse actives,
+and it is publishable as a stated limitation. It is only a problem if the paper
+implies otherwise.
+\end{guide}
+
+\TODO{write the calibration prose from the two boxes above}
 
 \begin{figrec}[Figure 2 --- calibration (2 panels)]
 \textbf{(a)} $\pbind$ distributions, known actives vs.\ prior background,
