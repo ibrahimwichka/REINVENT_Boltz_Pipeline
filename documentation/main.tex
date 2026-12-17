@@ -507,6 +507,96 @@ will render differently from everywhere else and a reader will notice.
 \end{guide}
 
 %-----------------------------------------------------------------------
+\subsection*{Notation and equations at a glance}
+\label{sec:methods:notation}
+
+\begin{guide}[Reference --- read this before writing any Methods subsection]
+This is scaffolding, not manuscript text: it disappears when
+\texttt{\textbackslash guidancefalse} is set. It exists so that nobody has to
+reverse-engineer a symbol from the equation it appears in.
+
+\smallskip
+\textbf{Sets and indices.} The subscript $t$ is \emph{always} the iteration
+number. $t = 0$ is the untouched prior, used as the null reference against
+which every claim of improvement is made.
+
+\smallskip
+\noindent\scriptsize
+\begin{tabular}{@{}llp{8.6cm}@{}}
+\toprule
+\textbf{Symbol} & \textbf{Macro} & \textbf{Meaning} \\
+\midrule
+$\Gmodel_t$ & \texttt{\textbackslash Gmodel} & The generative model at iteration $t$. $\Gmodel_0$ is the REINVENT4 prior; $\Gmodel_{t+1}$ is the checkpoint produced by fine-tuning on $\TopK_t$ \\
+$\Batch_t$ & \texttt{\textbackslash Batch} & The raw batch of $\Ngen$ SMILES sampled from $\Gmodel_t$, before any filtering \\
+$\Valid_t$ & \texttt{\textbackslash Valid} & Valid, unique molecules surviving parsing and deduplication. $\Valid_t \subseteq \Batch_t$ \\
+$\mathcal{D}_t$ & --- & The subset of $\Valid_t$ actually scored by Boltz-2. Equals $\Valid_t$ unless a run was truncated \\
+$\Passed_t$ & \texttt{\textbackslash Passed} & Molecules clearing the gate, $\pbind \ge \tau$ \\
+$\TopK_t$ & \texttt{\textbackslash TopK} & The $\Kk$ highest-scoring members of $\Passed_t$; the fine-tuning corpus \\
+$\Actives$ & \texttt{\textbackslash Actives} & Held-out experimentally validated actives from ChEMBL. Never shown to the model \\
+\midrule
+$\Ngen$ & \texttt{\textbackslash Ngen} & Molecules requested per iteration. $\Ngen = 5{,}000$ here \\
+$\Kk$ & \texttt{\textbackslash Kk} & Corpus size. $\Kk = 200$ for p38 iteration 1 \\
+$\tau$ & --- & The gate on binder probability. $\tau = 0.30$ \\
+$\thetahit$ & \texttt{\textbackslash thetahit} & Similarity above which a molecule counts as a rediscovery hit. $0.85$ \\
+\midrule
+$\pbind(m)$ & \texttt{\textbackslash pbind} & Boltz-2 binder probability, \texttt{affinity\_probability\_binary} \\
+$\yhat(m)$ & \texttt{\textbackslash yhat} & Boltz-2 affinity output, $\log_{10}\widehat{\ICfifty}$ in \textmu M, \texttt{affinity\_pred\_value}. \textbf{Lower is more potent} \\
+$S(m)$ & --- & The gated score being maximised, \cref{eq:score} \\
+$\fpr(m)$ & \texttt{\textbackslash fpr} & Morgan fingerprint, radius $2$, folded to $2048$ bits \\
+$\Tan(\cdot,\cdot)$ & \texttt{\textbackslash Tan} & Tanimoto coefficient between two fingerprints \\
+$\simmax$ & \texttt{\textbackslash simmax} & Nearest-neighbour similarity of a molecule to $\Actives$ \\
+$\Tbar_t,\ \Tstar_t$ & \texttt{\textbackslash Tbar}, \texttt{\textbackslash Tstar} & Mean and maximum of $\simmax$ over $\TopK_t$ \\
+$D_t$ & --- & Scaffold diversity of $\TopK_t$ \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+\smallskip
+\textbf{What each equation is for.} Read this column, not the equation, when
+you are trying to remember why something exists.
+
+\smallskip
+\noindent\scriptsize
+\begin{tabular}{@{}llp{9.3cm}@{}}
+\toprule
+\textbf{Eq.} & \textbf{Defines} & \textbf{What it is doing} \\
+\midrule
+\labelcref{eq:pic50} & $\pICfifty$ & Puts measured potency on a log scale so that bigger means more potent \\
+\labelcref{eq:fp} & $\fpr(m)$ & Turns a molecule into a bit vector so two molecules can be compared numerically \\
+\labelcref{eq:tanimoto} & $\Tan$ & Shared bits over total bits: how similar two molecules are, on $[0,1]$ \\
+\labelcref{eq:validity} & $\Valid_t$ & What survives parsing and deduplication, and the rate at which that happens \\
+\labelcref{eq:convert} & $\widehat{\pICfifty}$ & Converts Boltz-2's \textmu M log output onto the same scale as the measured values, so the two can be correlated \\
+\labelcref{eq:auc} & AUC & Probability a random active out-scores a random background molecule. $0.5$ is chance \\
+\labelcref{eq:recall} & $R(\tau)$, $\beta(\tau)$ & What fraction of true actives the gate keeps, and what fraction of background it lets through \\
+\labelcref{eq:enrich} & $\mathrm{EF}(\tau)$ & How much the gate concentrates actives relative to chance \\
+\labelcref{eq:calibfit} & $r$, $\rho$, MAE & How well predicted potency tracks measured potency. The honest answer here is ``weakly'' \\
+\labelcref{eq:tau} & $\tau$ & The rule that picked the gate value \\
+\labelcref{eq:score} & $S(m)$ & \textbf{The objective.} Zero below the gate; otherwise potency, sign-flipped so higher is better \\
+\labelcref{eq:topk} & $\TopK_t$ & Take the best $\Kk$ survivors. This is the only thing the model ever learns from \\
+\labelcref{eq:coverage} & $c_t$ & Fraction of the batch that actually got scored \\
+\labelcref{eq:biastests} & $\rho_{\mathrm{idx}}, U, D_{\mathrm{KS}}$ & The three tests that decide whether an incomplete run is still usable \\
+\labelcref{eq:tlloss} & $\mathcal{L}(\theta)$ & Standard next-token likelihood on the corpus. Note it never sees $S(m)$ --- all selection already happened \\
+\labelcref{eq:simmax} & $\simmax$ & Distance from a generated molecule to the nearest real active \\
+\labelcref{eq:tbar} & $\Tbar_t$ & \textbf{The headline convergence number.} Should rise across iterations \\
+\labelcref{eq:tstar} & $\Tstar_t$ & The single closest approach, for hit detection \\
+\labelcref{eq:hits} & $H_t$ & How many rediscovery hits an iteration produced \\
+\labelcref{eq:novelty} & $\nu_t$ & Fraction of the corpus the model had not already been trained on --- guards against regurgitation \\
+\labelcref{eq:intdiv} & $I_t$ & Internal spread of the corpus. Collapse shows up here first \\
+\labelcref{eq:scaffolddiv} & $D_t$ & Distinct scaffolds per molecule. Falls toward $0$ under mode collapse \\
+\labelcref{eq:fg} & $f_{g,t}$ & How often a functional group appears, tracked across iterations \\
+\labelcref{eq:sar} & $\bar{S}_{R_j=v}$ & Mean score per substituent: a computational SAR table \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+\smallskip
+\textbf{The one sign convention that causes mistakes.} $\yhat$ is
+$\log_{10}\ICfifty$ in \textmu M, so \emph{smaller $\yhat$ means a better
+molecule}. Every score in this paper is built to be maximised, which is why
+\cref{eq:score} negates it. If a number ever looks backwards, check this first.
+\end{guide}
+
+%-----------------------------------------------------------------------
 \subsection{Overview of the closed loop}
 \label{sec:methods:overview}
 
@@ -653,7 +743,20 @@ Each iteration samples $\Ngen = 5{,}000$ SMILES per target with
 The batch size is a fixed design choice applied uniformly to both targets and
 is unrelated to the size of either target's benchmark set. Sampled strings are
 sanitised and canonicalised with RDKit; molecules failing valence or
-sanitisation checks are discarded, so $|\Valid_t| \le \Ngen$.
+sanitisation checks are discarded. Writing $\mathrm{can}(\cdot)$ for RDKit
+canonicalisation, the usable set at iteration $t$ is
+\begin{equation}
+  \Valid_t
+  = \Big\{\, \mathrm{can}(m) \;:\; m \in \Batch_t,\ \mathrm{valid}(m) \,\Big\},
+  \qquad
+  v_t = \frac{|\Valid_t|}{\Ngen} \in (0,1],
+  \label{eq:validity}
+\end{equation}
+where the set braces perform the deduplication and $v_t$ is the
+\emph{valid-unique fraction}. Because $\Gmodel_t$ changes between iterations,
+$v_t$ is itself a diagnostic: a falling $v_t$ indicates the fine-tuned model is
+drifting toward strings that do not parse, which is an early signature of
+over-fitting to a small corpus.
 
 \begin{yourturn}[Write 1 short paragraph + fill \cref{tab:genconfig}]
 Report, per target and per iteration: how many of the $5{,}000$ sampled strings
@@ -755,10 +858,55 @@ out-scores a randomly chosen background molecule,
   \qquad a \sim \Actives,\; b \sim \mathrm{background},
   \label{eq:auc}
 \end{equation}
-with $\mathrm{AUC} = 0.5$ indicating no discrimination. Second,
+with $\mathrm{AUC} = 0.5$ indicating no discrimination. Two further quantities
+describe what the gate does to each population. Writing $\beta(\tau)$ for the
+background pass rate and $R(\tau)$ for the fraction of actives retained,
+\begin{equation}
+  R(\tau)
+  = \frac{1}{|\Actives|}\sum_{a \in \Actives}\indic\!\left[\pbind(a) \ge \tau\right],
+  \qquad
+  \beta(\tau)
+  = \Pr_{b}\!\left[\pbind(b) \ge \tau\right],
+  \label{eq:recall}
+\end{equation}
+so $R$ is the gate's recall on true actives and $\beta$ is its leakage. The
+ratio of the two is the \emph{enrichment factor},
+\begin{equation}
+  \mathrm{EF}(\tau) = \frac{R(\tau)}{\beta(\tau)},
+  \label{eq:enrich}
+\end{equation}
+the factor by which gating concentrates actives relative to drawing at random:
+$\mathrm{EF} = 1$ means the gate is useless, and large $\mathrm{EF}$ means it
+is doing most of the discriminative work. Second,
 \emph{potency correlation}: predicted versus experimental potency across
-$\Actives$, reported as Pearson $r$ and Spearman $\rho$ between
-$\widehat{\pICfifty}$ (\cref{eq:convert}) and measured $\pICfifty$.
+$\Actives$. Writing $x_a = \pICfifty(a)$ for the measured value and
+$\hat{x}_a = \widehat{\pICfifty}(a)$ for the prediction of \cref{eq:convert},
+we report
+\begin{equation}
+  r = \frac{\sum_a (x_a - \bar{x})(\hat{x}_a - \bar{\hat{x}})}
+           {\sqrt{\sum_a (x_a - \bar{x})^2}\;\sqrt{\sum_a (\hat{x}_a - \bar{\hat{x}})^2}},
+  \qquad
+  \rho = r_{\,\mathrm{rank}},
+  \qquad
+  \mathrm{MAE} = \frac{1}{|\Actives|}\sum_{a}\left|x_a - \hat{x}_a\right|,
+  \label{eq:calibfit}
+\end{equation}
+that is, Pearson correlation on the values, Spearman correlation on their
+ranks, and mean absolute error in $\log_{10}$ units. The three answer different
+questions and should all be given: $r$ asks whether the prediction is linearly
+related to truth, $\rho$ whether it at least \emph{orders} molecules correctly,
+and MAE how far off a typical prediction is in absolute terms. An
+$\mathrm{MAE}$ of $1$ corresponds to a factor of ten in $\ICfifty$.
+
+\begin{guide}[Why \cref{eq:auc} and \cref{eq:calibfit} must be reported together]
+These two measure different abilities and, for this project, they disagree
+sharply. \Cref{eq:auc} asks ``can the model tell binders from non-binders?''
+and \cref{eq:calibfit} asks ``among binders, can it tell strong from weak?''
+Boltz-2 does the first very well here and the second poorly. Reporting only the
+AUC would leave a reader assuming the potency numbers are trustworthy, which
+they are not --- and the score of \cref{eq:score} is built from the potency
+head, so this is a limitation on the method itself, not a side remark.
+\end{guide}
 
 The gate $\tau$ is then chosen to sit meaningfully above the background median
 while remaining attainable by a non-trivial fraction of unbiased samples:
@@ -868,10 +1016,16 @@ non-damaging. Do not bury it in a footnote.
 
 Let $\Valid_t$ denote the valid unique molecules generated at iteration $t$ and
 $\mathcal{D}_t \subseteq \Valid_t$ the subset successfully scored by Boltz-2. In
-the ideal case $\mathcal{D}_t = \Valid_t$. Where
-$|\mathcal{D}_t| < |\Valid_t|$, the gate and top-$\Kk$ selection are applied to
-$\mathcal{D}_t$, and the selection is unbiased \emph{provided} membership of
-$\mathcal{D}_t$ is independent of molecular quality.
+the ideal case $\mathcal{D}_t = \Valid_t$. We define the \emph{scoring
+coverage}
+\begin{equation}
+  c_t = \frac{|\mathcal{D}_t|}{|\Valid_t|} \in (0,1],
+  \label{eq:coverage}
+\end{equation}
+so that $c_t = 1$ denotes a complete run. Where $c_t < 1$, the gate and
+top-$\Kk$ selection are applied to $\mathcal{D}_t$, and the selection is
+unbiased \emph{provided} membership of $\mathcal{D}_t$ is independent of
+molecular quality.
 
 That independence is expected by construction: REINVENT4 samples molecules
 i.i.d.\ from $\Gmodel_t$, so the sequence is exchangeable and position in the
@@ -879,11 +1033,33 @@ output file carries no information about a molecule's score. Scoring halts on
 elapsed time, not on any property of the molecules, so the truncation mechanism
 is independent of the scores. We nonetheless verify it empirically rather than
 assume it, testing the null hypothesis that generation index is unrelated to
-$\pbind$ using three statistics: Spearman's $\rho$ between molecule index and
-$\pbind$; the Mann--Whitney $U$ test comparing early- against late-indexed
-scored molecules; and a two-sample Kolmogorov--Smirnov test on the same
-partition. Failure to reject across all three is treated as evidence that
+$\pbind$. Let $i(m)$ be the generation index of $m$ and split $\mathcal{D}_t$ at
+its median index into an early part $E$ and a late part $L$. The three
+statistics are
+\begin{equation}
+  \underbrace{\rho_{\mathrm{idx}} = \rho\!\left(i(m),\, \pbind(m)\right)}_{\text{monotone trend}},
+  \qquad
+  \underbrace{U = \big|\{(e,l) \in E \times L : \pbind(e) > \pbind(l)\}\big|}_{\text{shift in location}},
+  \qquad
+  \underbrace{D_{\mathrm{KS}} = \sup_{x}\left|F_E(x) - F_L(x)\right|}_{\text{difference in distribution}},
+  \label{eq:biastests}
+\end{equation}
+where $F_E$ and $F_L$ are the empirical CDFs of $\pbind$ on the two parts. Each
+targets a different way the truncation could have been non-random:
+$\rho_{\mathrm{idx}}$ would detect a gradual drift in quality along the output,
+$U$ a step change between the scored blocks, and $D_{\mathrm{KS}}$ any
+difference in the shape of the two distributions even at equal medians. Failure
+to reject across all three at $\alpha = 0.05$ is treated as evidence that
 $\mathcal{D}_t$ is an unbiased sample of $\Valid_t$.
+
+\begin{guide}[What this test can and cannot establish]
+Failing to reject is not proof of independence; it is absence of detectable
+dependence at the available sample size. Say it that way. With
+$|\mathcal{D}_t|$ in the thousands the tests are well powered against the
+failure modes that would actually matter here, and that is the honest claim to
+make --- not that the subset ``is random'', but that no bias is detectable and
+the truncation mechanism is independent of the scores by construction.
+\end{guide}
 
 \begin{table}[h]
 \centering
@@ -1045,6 +1221,11 @@ indicates the loop is navigating toward known-active chemical space. The
   \Tstar_t = \max_{m \in \TopK_t}\, \simmax(m, \Actives),
   \label{eq:tstar}
 \end{equation}
+and the \emph{hit count} is the number of molecules clearing the hit threshold,
+\begin{equation}
+  H_t = \sum_{m \in \TopK_t} \indic\!\left[\simmax(m,\Actives) \ge \thetahit\right],
+  \label{eq:hits}
+\end{equation}
 is used for hit detection: molecule $m$ is declared a \emph{rediscovery hit}
 when $\simmax(m,\Actives) \ge \thetahit$, with $\thetahit = 0.85$ for
 near-identical scaffolds and $\thetahit = 1.0$ for an exact canonical SMILES
@@ -1052,6 +1233,29 @@ match. The first iteration at which $\Tstar_t \ge \thetahit$ is recorded as the
 convergence iteration. As a null reference we also report $\Tbar_0$, computed
 identically on an unbiased sample from the prior, so that any rise in $\Tbar_t$
 is read against the level expected by chance.
+
+Two further quantities guard against the failure modes that would make a rising
+$\Tbar_t$ misleading. The \emph{novelty} of a corpus is the fraction of it the
+model has not already been trained on,
+\begin{equation}
+  \nu_t
+  = \frac{\left|\TopK_t \setminus \bigcup_{s<t}\TopK_s\right|}{|\TopK_t|},
+  \label{eq:novelty}
+\end{equation}
+which falls toward zero if the model begins reproducing its own training corpus
+rather than exploring. The \emph{internal diversity} of a corpus is its mean
+pairwise dissimilarity,
+\begin{equation}
+  I_t
+  = 1 - \frac{2}{|\TopK_t|\left(|\TopK_t| - 1\right)}
+        \sum_{\substack{m, m' \in \TopK_t \\ m \neq m'}}
+        \Tan\!\left(\fpr(m), \fpr(m')\right),
+  \label{eq:intdiv}
+\end{equation}
+with the sum over unordered pairs. A high $\Tbar_t$ achieved together with
+collapsing $\nu_t$ or $I_t$ is not convergence but mode collapse: the model has
+found one region of chemical space and stopped searching. Both must therefore
+be reported alongside $\Tbar_t$, not instead of it.
 
 Because the convergence iteration is not known in advance, no fixed stopping
 criterion is imposed a priori; $\Tbar_t$ and $\Tstar_t$ are monitored per
