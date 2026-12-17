@@ -35,7 +35,23 @@
 
 %---------------------------------------------------------------- floats
 \usepackage{graphicx}
-\graphicspath{{figures/}}
+\graphicspath{{figures/}{./}}
+
+% \gfx{file} -- include a figure, or draw a labelled placeholder if the file
+% is not in the project yet. Keeps the document compiling for someone who has
+% main.tex but not (yet) every image. Takes an optional width, default \textwidth.
+\newcommand{\gfx}[2][\textwidth]{%
+  \IfFileExists{figures/#2}{\includegraphics[width=#1]{#2}}{%
+  \IfFileExists{#2}{\includegraphics[width=#1]{#2}}{%
+    \fbox{\begin{minipage}[c][0.26\textheight][c]{\dimexpr#1-2\fboxsep-2\fboxrule\relax}
+      \centering\color{red!70!black}\bfseries
+      Figure file not found:\\[2pt]
+      \texttt{\detokenize{#2}}\\[6pt]
+      \mdseries\normalcolor\small
+      Upload it to the project (a \texttt{figures/} folder, or alongside
+      \texttt{main.tex}). The document still compiles without it.
+    \end{minipage}}}}%
+}
 \usepackage{booktabs}
 \usepackage{longtable}
 \usepackage{array}
@@ -1089,7 +1105,7 @@ random sample of the $4{,}845$ generated and selection proceeded on that subset.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\textwidth]{P38_MAPK14_coverage_feasibility.pdf}
+\gfx{P38_MAPK14_coverage_feasibility.pdf}
 \caption{Validity of selection under incomplete scoring coverage, p38 MAPK14
 iteration 1. (A) Scored fraction by position in the generation output; scoring
 halted on elapsed time, leaving an unscored interval. (B) Generation index
