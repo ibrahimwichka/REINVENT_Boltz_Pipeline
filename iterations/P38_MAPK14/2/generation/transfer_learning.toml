@@ -1,0 +1,45 @@
+# REINVENT4 Transfer Learning Config -- P38_MAPK14, producing Iteration 2's model
+# Run via: sbatch iterations/P38_MAPK14/2/generation/transfer_learning.sh
+#
+# This is the ONLY place in the pipeline where the model's weights change.
+# Input : Iteration 1's model + the top-K corpus selected by gate_and_select.py
+# Output: a fine-tuned checkpoint that Iteration 2 will sample from.
+#
+# All paths are relative to the repo root, because transfer_learning.sh cds
+# there before invoking reinvent.
+
+run_type = "transfer_learning"
+device = "cuda:0"
+tb_logdir = "iterations/P38_MAPK14/2/generation/tb_logs"
+
+[parameters]
+
+# --- what we start from ------------------------------------------------
+# Iteration 2 fine-tunes Iteration 1's model. For Iteration 1 that model was
+# the untouched pretrained prior; for Iteration 3 this will instead point at
+# the checkpoint this run produces. Each iteration's prior is the previous
+# iteration's output -- that is what makes the loop compounding.
+input_model_file = "iterations/P38_MAPK14/1/generation/reinvent_pubchem.prior"
+
+# --- what we learn from ------------------------------------------------
+# Written by gate_and_select.py: one SMILES per line, no header.
+smiles_file = "iterations/P38_MAPK14/1/transfer_learning/topk.smi"
+
+# --- what we produce ---------------------------------------------------
+output_model_file = "iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt"
+
+# --- training schedule -------------------------------------------------
+num_epochs = 10
+batch_size = 50
+save_every_n_epochs = 1   # keep every epoch so we can pick the best one
+sample_batch_size = 100
+
+# num_refs controls the similarity diagnostics REINVENT4 logs to TensorBoard.
+# The documented guidance is to set it to 0 for corpora larger than ~200
+# molecules; computing references on a set this small is expensive and noisy.
+num_refs = 0
+
+# --- SMILES handling ---------------------------------------------------
+standardize_smiles = true   # canonicalize before training
+randomize_smiles = true     # SMILES augmentation: same molecule, varied strings
+shuffle_each_epoch = true

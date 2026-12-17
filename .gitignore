@@ -1,1 +1,5 @@
 ./documentation
+# transfer learning artifacts (large / regenerable)
+*.chkpt
+*.chkpt.*
+**/tb_logs/

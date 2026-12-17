@@ -185,6 +185,58 @@ transfer learning; small-molecule inhibitor discovery; protein--ligand
 interaction modeling; structure-based scoring.
 
 %=======================================================================
+%  LIVE PROGRESS SNAPSHOT -- update this whenever something lands.
+%  Delete the whole box before submission (or set \guidancefalse).
+%=======================================================================
+\begin{guide}[Where the project stands --- snapshot, last updated \FILL{16 Dec 2026}]
+This box is the fastest way for anyone --- including you, six weeks from now ---
+to see what exists and what is still missing. \textbf{Update it whenever a stage
+completes.} It disappears automatically when \texttt{\textbackslash guidancefalse}
+is set.
+
+\smallskip
+\noindent\textbf{Done:}
+\begin{itemize}\itemsep0pt
+  \item Known-actives curation for both targets (CDK2 $n = 1{,}402$;
+        p38 MAPK14 $n = 3{,}860$).
+  \item Baseline chemical profiling of both actives sets (descriptors, scaffolds,
+        functional groups, QED/SA).
+  \item Boltz-2 threshold calibration, both targets
+        (CDK2 $1{,}331/1{,}402$ scored; p38 $3{,}775/3{,}860$ scored).
+  \item Iteration 1 generation, both targets
+        (CDK2 $4{,}877$ and p38 $4{,}845$ valid unique molecules of
+        $\Ngen = 5{,}000$ requested).
+  \item Iteration 1 docking --- p38 only, and \emph{partial}:
+        $3{,}136/4{,}845$ molecules scored ($64.7\%$ coverage). See
+        \cref{sec:methods:coverage}.
+  \item Iteration 1 chemical analysis vs.\ the actives baseline, both targets.
+\end{itemize}
+
+\noindent\textbf{In progress / blocked:}
+\begin{itemize}\itemsep0pt
+  \item \blocked\ \textbf{CDK2 Iteration 1 docking has not been run.} This is
+        the critical path item --- CDK2 cannot reach Iteration 2 without it,
+        and the cross-target comparison
+        (\cref{sec:results:cross}) needs both targets.
+  \item \wip\ p38 Iteration 1 gating + transfer learning: the coverage test
+        passed and the corpus is selectable; the fine-tune has not yet run.
+  \item \notstarted\ Iteration 2 for either target.
+  \item \notstarted\ Convergence metrics ($\Tbar_t$, $\Tstar_t$). Nothing can
+        be plotted until at least two iterations exist for one target.
+\end{itemize}
+
+\noindent\textbf{Decisions already made (do not silently change these):}
+\begin{itemize}\itemsep0pt
+  \item $\Ngen = 5{,}000$ molecules per iteration per target (team convention;
+        note this differs from the $10{,}000$ in the original research plan ---
+        \cref{sec:methods:gen} must state which number the paper reports).
+  \item Gated scoring function, Option B (\cref{eq:score}).
+  \item $\tau = \FILL{0.30}$ and $\Kk = \FILL{200}$ for p38 Iteration 1,
+        justified in \cref{sec:methods:coverage}.
+\end{itemize}
+\end{guide}
+
+%=======================================================================
 \section{Introduction}
 \label{sec:intro}
 %=======================================================================
@@ -801,6 +853,82 @@ the rule you used --- an unstated adaptive $\Kk$ is a reproducibility hole.
 \end{yourturn}
 
 %-----------------------------------------------------------------------
+\subsection{Incomplete scoring coverage and its treatment}
+\label{sec:methods:coverage}
+
+\begin{guide}[Why this subsection must exist]
+Iteration 1 for p38 MAPK14 scored only part of the generated batch, because the
+docking job's wall-clock limit expired before all molecules were processed.
+Selecting $\TopK_t$ from an incomplete batch is a deviation from the protocol in
+\cref{sec:methods:score}. \textbf{Reviewers will find this if you do not
+declare it}, so it is declared here, together with the test used to show it is
+non-damaging. Do not bury it in a footnote.
+\end{guide}
+
+Let $\Valid_t$ denote the valid unique molecules generated at iteration $t$ and
+$\mathcal{D}_t \subseteq \Valid_t$ the subset successfully scored by Boltz-2. In
+the ideal case $\mathcal{D}_t = \Valid_t$. Where
+$|\mathcal{D}_t| < |\Valid_t|$, the gate and top-$\Kk$ selection are applied to
+$\mathcal{D}_t$, and the selection is unbiased \emph{provided} membership of
+$\mathcal{D}_t$ is independent of molecular quality.
+
+That independence is expected by construction: REINVENT4 samples molecules
+i.i.d.\ from $\Gmodel_t$, so the sequence is exchangeable and position in the
+output file carries no information about a molecule's score. Scoring halts on
+elapsed time, not on any property of the molecules, so the truncation mechanism
+is independent of the scores. We nonetheless verify it empirically rather than
+assume it, testing the null hypothesis that generation index is unrelated to
+$\pbind$ using three statistics: Spearman's $\rho$ between molecule index and
+$\pbind$; the Mann--Whitney $U$ test comparing early- against late-indexed
+scored molecules; and a two-sample Kolmogorov--Smirnov test on the same
+partition. Failure to reject across all three is treated as evidence that
+$\mathcal{D}_t$ is an unbiased sample of $\Valid_t$.
+
+\begin{table}[h]
+\centering
+\caption{Scoring coverage and bias tests per target--iteration. A coverage
+below $100\%$ is acceptable only when all three tests fail to reject at
+$\alpha = 0.05$. Values shown for p38 iteration 1 are measured; the remaining
+rows are to be completed as each docking run finishes.}
+\label{tab:coverage}
+\small
+\begin{tabular}{llrrrccc}
+\toprule
+Target & $t$ & $|\Valid_t|$ & $|\mathcal{D}_t|$ & Coverage &
+$p_{\rho}$ & $p_{U}$ & $p_{\mathrm{KS}}$ \\
+\midrule
+p38 MAPK14 & 1 & 4{,}845 & 3{,}136 & $64.7\%$ & $0.56$ & $0.52$ & $0.32$ \\
+CDK2       & 1 & 4{,}877 & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} \\
+\FILL{}    & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} & \FILL{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent
+For p38 MAPK14 iteration 1, none of the three tests rejected the null
+(\cref{tab:coverage}), so the $3{,}136$ scored molecules were treated as a
+random sample of the $4{,}845$ generated and selection proceeded on that subset.
+
+\begin{guide}[The consequence you must also report --- it is not zero]
+Incomplete coverage does not bias the selection, but it does \emph{shrink the
+candidate pool}, which lowers the bar that the $\Kk$-th molecule must clear. At
+$\tau = 0.30$, $420$ of the $3{,}136$ scored p38 molecules passed the gate
+($13.4\%$); scaling to full coverage implies roughly $650$ would have passed had
+all $4{,}845$ been scored. $\Kk$ is therefore bounded above by $420$ in
+practice, and $\Kk = 500$ --- within the range given in the research plan ---
+was not attainable. State the realised $\Kk$ and this constraint explicitly;
+do not report the planned range as though it had been achieved.
+\end{guide}
+
+\begin{yourturn}[One paragraph, in Methods, not Discussion]
+Report for each affected iteration: the coverage, the three $p$-values, the
+gated pool size, and the realised $\Kk$. Then state in one sentence why the
+shortfall does not compromise the selection. If any target's coverage test
+\emph{does} reject, say so and describe what you did instead --- re-docking the
+missing molecules is the only clean remedy.
+\end{yourturn}
+
+%-----------------------------------------------------------------------
 \subsection{Transfer-learning update}
 \label{sec:methods:tl}
 
@@ -835,20 +963,41 @@ iteration?
 \caption{Transfer-learning hyperparameters, held fixed across iterations.}
 \label{tab:tlconfig}
 \small
-\begin{tabular}{ll}
+\begin{tabular}{lll}
 \toprule
-Parameter & Value \\
+Parameter & REINVENT4 key & Value \\
 \midrule
-Corpus size $\Kk$              & \FILL{} \\
-Epochs                         & \FILL{} \\
-Learning rate                  & \FILL{} \\
-Batch size                     & \FILL{} \\
-Optimiser                      & \FILL{} \\
-Validation split               & \FILL{none / x\%} \\
-Early stopping                 & \FILL{} \\
+Corpus size $\Kk$        & (rows in \texttt{smiles\_file})   & \FILL{200} \\
+Epochs                   & \texttt{num\_epochs}              & \FILL{10} \\
+Batch size               & \texttt{batch\_size}              & \FILL{50} \\
+Checkpoint interval      & \texttt{save\_every\_n\_epochs}   & \FILL{1} \\
+Checkpoint selected      & ---                               & \FILL{epoch n} \\
+SMILES standardisation   & \texttt{standardize\_smiles}      & \FILL{true} \\
+SMILES augmentation      & \texttt{randomize\_smiles}        & \FILL{true} \\
+Reference diagnostics    & \texttt{num\_refs}                & \FILL{0} \\
+Validation split         & \texttt{validation\_smiles\_file} & \FILL{none} \\
+LR schedule              & \texttt{[scheduler]}              & \FILL{default} \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{guide}[Two things to get right in this table]
+\textbf{(1) There is no learning-rate parameter.} REINVENT4's transfer-learning
+mode does not expose a learning rate under \texttt{[parameters]}; the only hook
+is an optional \texttt{[scheduler]} section taking PyTorch LR-scheduler
+arguments. If you left that section out, write ``default'' and say in the text
+that the update strength was controlled through \texttt{num\_epochs} instead.
+Do not invent a learning-rate value for the table --- if a reviewer checks the
+config and finds no such key, every other number becomes suspect.
+
+\smallskip
+\textbf{(2) Record \emph{which checkpoint} you used.} With
+\texttt{save\_every\_n\_epochs = 1} a ten-epoch run leaves ten candidate models,
+and sampling from epoch 3 versus epoch 10 gives materially different behaviour.
+The checkpoint index is part of the method, not an implementation detail. State
+the selection rule too (fixed epoch, or chosen by a diversity check on a small
+trial sample).
+\end{guide}
 
 %-----------------------------------------------------------------------
 \subsection{Convergence metrics}

@@ -1,0 +1,18 @@
+# REINVENT4 Sampling Config -- CDK2, Iteration 2
+# Run via: sbatch iterations/CDK2/2/generate.sh
+#
+# Identical to Iteration 1's sampling.toml EXCEPT for model_file, which now
+# points at the fine-tuned checkpoint instead of the pretrained prior.
+# That one line is the whole difference between an unbiased batch and a
+# biased one.
+
+run_type = "sampling"
+device = "cuda:0"
+
+[parameters]
+# CHANGE THIS to whichever epoch checkpoint you selected (see the tutorial).
+model_file = "iterations/CDK2/2/generation/reinvent_tl_iter2.chkpt"
+output_file = "iterations/CDK2/2/generation/generated_molecules.csv"
+num_smiles = 5000
+unique_molecules = true
+randomize_smiles = true

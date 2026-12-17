@@ -1,0 +1,18 @@
+================================================================
+TOP-K SELECTION -- P38_MAPK14 iteration 1
+================================================================
+  tau (binder gate)        : 0.3
+  K (requested / actual)   : 200 / 200
+
+  docked molecules         : 3136
+  with valid scores        : 3136
+  unique SMILES            : 3136
+  passed the gate          : 420 (13.4% of unique)
+  selected for fine-tuning : 200 (47.6% of the gated pool)
+
+  Selected set:
+    p_bind   min/median/max : 0.301 / 0.420 / 0.858
+    IC50 uM  best/median/worst : 0.0045 / 0.1944 / 0.787
+
+  corpus written to : iterations/P38_MAPK14/1/transfer_learning/topk.smi
+================================================================
