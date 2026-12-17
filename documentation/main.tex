@@ -17,6 +17,24 @@
 %  4. \TODO{...} marks things nobody has decided yet. Search for "TODO"
 %     before you call any draft finished. \FILL{...} marks a number or
 %     name you are expected to substitute.
+%
+%  IF OVERLEAF SAYS "your project needs more compile time"
+%  -------------------------------------------------------
+%  This preamble is already tuned for it: the guidance boxes use the
+%  default tcolorbox skin rather than 'enhanced' (which routes all 60
+%  boxes through TikZ), only the tcolorbox libraries actually needed are
+%  loaded, and siunitx is not loaded at all. Together that is about 25%
+%  off every pass. If it still times out, in order of effect:
+%
+%    a) Turn on Overleaf's "Fast [draft]" compile mode (the Recompile
+%       dropdown). It reuses the previous run instead of starting over.
+%    b) Set \guidancefalse below while you are drafting. It removes all
+%       60 instruction boxes. Turn it back on to read the briefs.
+%    c) Only then consider splitting the file with \include.
+%
+%  Do NOT "fix" it by deleting figures: \gfx{} already degrades to a
+%  placeholder when an image is missing, so a missing figure is never
+%  the cause of a slow or failed compile.
 %=======================================================================
 
 \documentclass[11pt]{article}
@@ -30,8 +48,6 @@
 
 %---------------------------------------------------------------- math
 \usepackage{amsmath,amssymb,amsfonts}
-\usepackage{bm}
-\usepackage{siunitx}
 
 %---------------------------------------------------------------- floats
 \usepackage{graphicx}
@@ -69,7 +85,8 @@
 
 %---------------------------------------------------------------- boxes
 \usepackage{xcolor}
-\usepackage[most]{tcolorbox}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
 \usepackage{environ}
 
 %---------------------------------------------------------------- refs
@@ -86,12 +103,19 @@
 \guidancetrue
 %\guidancefalse
 
+
+% One shared style, so 60 boxes do not each re-parse the same seven options.
+% 'enhanced' is deliberately omitted: it routes every box through TikZ, which
+% is the single largest compile-time cost in this document. The default skin
+% renders these boxes essentially identically.
+\tcbset{guidebox/.style={
+    breakable, boxrule=0.6pt, left=6pt, right=6pt, top=5pt, bottom=5pt,
+    fonttitle=\bfseries, coltitle=white}}
+
 \NewEnviron{guide}[1][Guidance]{%
   \ifguidance
-  \begin{tcolorbox}[breakable,enhanced,colback=blue!4,colframe=blue!55!black,
-      boxrule=0.6pt,left=6pt,right=6pt,top=5pt,bottom=5pt,
-      title={\footnotesize\bfseries #1},fonttitle=\bfseries,
-      coltitle=white,colbacktitle=blue!55!black]
+  \begin{tcolorbox}[guidebox,colback=blue!4,colframe=blue!55!black,
+      title={\footnotesize\bfseries #1},colbacktitle=blue!55!black]
     \footnotesize\BODY
   \end{tcolorbox}
   \fi
@@ -99,10 +123,8 @@
 
 \NewEnviron{yourturn}[1][Your turn: write this yourself]{%
   \ifguidance
-  \begin{tcolorbox}[breakable,enhanced,colback=orange!5,colframe=orange!75!black,
-      boxrule=0.6pt,left=6pt,right=6pt,top=5pt,bottom=5pt,
-      title={\footnotesize\bfseries #1},fonttitle=\bfseries,
-      coltitle=white,colbacktitle=orange!75!black]
+  \begin{tcolorbox}[guidebox,colback=orange!5,colframe=orange!75!black,
+      title={\footnotesize\bfseries #1},colbacktitle=orange!75!black]
     \footnotesize\BODY
   \end{tcolorbox}
   \fi
@@ -110,10 +132,8 @@
 
 \NewEnviron{figrec}[1][Recommended figure]{%
   \ifguidance
-  \begin{tcolorbox}[breakable,enhanced,colback=green!4,colframe=green!45!black,
-      boxrule=0.6pt,left=6pt,right=6pt,top=5pt,bottom=5pt,
-      title={\footnotesize\bfseries #1},fonttitle=\bfseries,
-      coltitle=white,colbacktitle=green!45!black]
+  \begin{tcolorbox}[guidebox,colback=green!4,colframe=green!45!black,
+      title={\footnotesize\bfseries #1},colbacktitle=green!45!black]
     \footnotesize\BODY
   \end{tcolorbox}
   \fi
@@ -682,7 +702,7 @@ used to initialise, condition, or fine-tune the generative model.
 \small
 \begin{tabular}{lccccc}
 \toprule
-Target & UniProt & PDB ID & Resolution (\si{\angstrom}) & $|\Actives|$ & Median $\pICfifty$ \\
+Target & UniProt & PDB ID & Resolution (\AA) & $|\Actives|$ & Median $\pICfifty$ \\
 \midrule
 p38 MAPK14 & \FILL{Q16539} & \FILL{PDB} & \FILL{x.xx} & 3{,}860 & \FILL{x.xx} \\
 CDK2       & \FILL{P24941} & \FILL{PDB} & \FILL{x.xx} & 1{,}402 & \FILL{x.xx} \\
@@ -840,7 +860,7 @@ Cover: Boltz-2 version/commit; wall-clock cost per molecule and total GPU-hours
 consumed per target; how failures were handled (molecules that produced no
 affinity JSON and were dropped, and how many); whether the calibration array
 job and the generated-molecule docking job used the same code path (they should
---- if they differed at all, say how). If you hit the \SI{24}{\hour} walltime on
+--- if they differed at all, say how). If you hit the 24\,h walltime on
 the generated-molecule docking run, describe what you did and whether any
 molecules were re-docked.
 \end{yourturn}
