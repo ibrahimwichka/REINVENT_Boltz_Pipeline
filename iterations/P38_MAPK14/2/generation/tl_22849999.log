@@ -1,0 +1,17 @@
+Job started: Fri Dec 18 10:52:15 EST 2026
+Running on node: a165
+Training corpus: 200 molecules
+Starting transfer learning...
+Transfer learning complete: Fri Dec 18 10:58:31 EST 2026
+Checkpoints written to iterations/P38_MAPK14/2/generation/
+-rw-rw-r-- 1 x-mbassily x-bio220114 23529416 Dec 18 10:58 iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt
+-rw-rw-r-- 1 x-mbassily x-bio220114 23529669 Dec 18 10:58 iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt.10.chkpt
+-rw-rw-r-- 1 x-mbassily x-bio220114 23529456 Dec 18 10:53 iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt.1.chkpt
+-rw-rw-r-- 1 x-mbassily x-bio220114 23529456 Dec 18 10:53 iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt.2.chkpt
+-rw-rw-r-- 1 x-mbassily x-bio220114 23529520 Dec 18 10:54 iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt.3.chkpt
+-rw-rw-r-- 1 x-mbassily x-bio220114 23529520 Dec 18 10:54 iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt.4.chkpt
+-rw-rw-r-- 1 x-mbassily x-bio220114 23529520 Dec 18 10:55 iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt.5.chkpt
+-rw-rw-r-- 1 x-mbassily x-bio220114 23529584 Dec 18 10:56 iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt.6.chkpt
+-rw-rw-r-- 1 x-mbassily x-bio220114 23529584 Dec 18 10:56 iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt.7.chkpt
+-rw-rw-r-- 1 x-mbassily x-bio220114 23529584 Dec 18 10:57 iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt.8.chkpt
+-rw-rw-r-- 1 x-mbassily x-bio220114 23529648 Dec 18 10:57 iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt.9.chkpt

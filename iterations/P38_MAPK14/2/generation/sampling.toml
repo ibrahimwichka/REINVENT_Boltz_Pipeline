@@ -7,11 +7,11 @@
 # biased one.
 
 run_type = "sampling"
-device = "cuda:0"
+device = "cpu"
 
 [parameters]
 # CHANGE THIS to whichever epoch checkpoint you selected (see the tutorial).
-model_file = "iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt"
+model_file = "iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt.6.chkpt"
 output_file = "iterations/P38_MAPK14/2/generation/generated_molecules.csv"
 num_smiles = 5000
 unique_molecules = true
