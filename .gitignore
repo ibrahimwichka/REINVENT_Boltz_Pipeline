@@ -3,3 +3,6 @@
 *.chkpt
 *.chkpt.*
 **/tb_logs/
+
+# Manuscript and tutorials live in Overleaf / locally, not in this public repo
+documentation/
