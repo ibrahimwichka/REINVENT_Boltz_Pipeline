@@ -1,4 +1,4 @@
-build/*
-!build/.gitkeep
+.latex-build/
+build/
 /REINVENT_Boltz_Manuscript.pdf
 .DS_Store

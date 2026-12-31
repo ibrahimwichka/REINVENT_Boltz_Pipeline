@@ -5,25 +5,27 @@ Edit on your own computer in VS Code. Save, and the PDF updates.
 ## Set up (once)
 
 1. Install [VS Code](https://code.visualstudio.com) and [git](https://git-scm.com/downloads).
-2. Install `tectonic`, which turns the LaTeX into a PDF.
-   - **Mac** (needs [Homebrew](https://brew.sh)): `brew install tectonic`
-   - **Windows** (in PowerShell, using [Scoop](https://scoop.sh)): `scoop install tectonic`
-3. Get the project. If you already have it on your computer, skip this.
+2. Get the project. If you already have it on your computer, run `git pull` in it instead.
 
    ```bash
    git clone https://github.com/ibrahimwichka/REINVENT_Boltz_Pipeline.git
    ```
 
-4. In VS Code: **File → Open Folder** and pick the `documentation` folder.
-   - Click **Install** when it suggests the **LaTeX Workshop** extension.
-   - Click **Yes** if it asks to open the git repository in the parent folder.
+3. In VS Code: **File → Open Folder** and pick the `documentation` folder.
+4. Install the **LaTeX Studio** extension (by Bipul Raman). VS Code suggests it
+   when the folder opens; you can also search for it in the **Extensions** panel.
+5. Click **Yes** if VS Code asks to open the git repository in the parent folder.
+
+You do not need to install LaTeX itself.
 
 ## Edit and check
 
 1. Open `main.tex` and edit your section.
 2. Save (**Cmd+S**, or **Ctrl+S** on Windows). The PDF rebuilds.
-3. View it with the **View LaTeX PDF** button at the top right. The first build
-   takes a few minutes; later ones are quicker.
+3. The first time, click **Download** when the extension asks. You need to be
+   online, and the first build takes a few minutes.
+4. To see the PDF beside your text, press **Cmd+K** then **V** (**Ctrl+K** then
+   **V** on Windows).
 
 If the build fails, open **View → Problems**. It shows the line to fix.
 
