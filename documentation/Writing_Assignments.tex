@@ -78,8 +78,7 @@ Those boxes are the specification. This document only says \emph{who} takes
 \begin{notebox}[Where the work happens: the project repository]
 The manuscript is in \texttt{documentation/} in the project's GitHub
 repository, next to the code and data. \texttt{documentation/README.md}
-explains setup and the four daily commands: sync, edit, build, save. It works
-on your own computer and on Anvil.
+explains how to edit it in VS Code on your own computer and push your changes.
 
 \vspace{0.4em}
 \noindent
@@ -111,10 +110,9 @@ Do these before writing anything. They are quick, and skipping them is how two
 people end up writing the same paragraph with different notation.
 
 \begin{enumerate}[leftmargin=*,itemsep=3pt]
-  \item \textbf{Set up your copy} by following
-        \texttt{README.md}: pull the repository and run
-        \texttt{./paper.sh setup}.
-  \item \textbf{Run \texttt{./paper.sh build} once, unmodified}, and read your own
+  \item \textbf{Set up VS Code} by following \texttt{README.md}.
+  \item \textbf{Save \texttt{main.tex} once, unmodified}, to build it, and read
+        your own
         subsection's guidance box in the rendered PDF rather than in the source.
         They are much easier to read typeset.
   \item \textbf{Read Section 2.1} (overview of the closed loop) whoever you are.
@@ -148,8 +146,7 @@ only that subsection.
 \subsection*{Editing alongside each other}
 
 \begin{enumerate}[leftmargin=*,itemsep=3pt]
-  \item \textbf{Run \texttt{./paper.sh sync} before you start}, and
-        \texttt{./paper.sh save "message"} in small steps.
+  \item \textbf{Pull before you start}, then commit and sync in small steps.
   \item \textbf{Stay inside the subsections you own}, and do not reformat text
         you do not own.
   \item \textbf{Put each sentence on its own line.} Git merges line by line, so
