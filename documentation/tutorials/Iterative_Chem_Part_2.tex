@@ -1,0 +1,1018 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{titlesec}
+\usepackage{parskip}
+
+% ── Colors ────────────────────────────────────────────────────────────────────
+\definecolor{headingblue}{HTML}{1F4E79}
+\definecolor{noteback}{HTML}{FFF6DF}
+\definecolor{noteborder}{HTML}{D9A441}
+\definecolor{tipback}{HTML}{EAF4FC}
+\definecolor{tipborder}{HTML}{6FA8DC}
+\definecolor{codeback}{HTML}{F3F3F3}
+
+% ── Section styling ───────────────────────────────────────────────────────────
+\titleformat{\section}{\Large\bfseries\color{headingblue}}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries\color{headingblue}}{\thesubsection}{1em}{}
+
+\hypersetup{colorlinks=true, linkcolor=headingblue, urlcolor=headingblue}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\textsc{REINVENT4 / Boltz-2 Pipeline}}
+\rhead{\small\textsc{Chemical Analysis Tutorial --- Part 2}}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ── Callout boxes ─────────────────────────────────────────────────────────────
+\newtcolorbox{notebox}{colback=noteback, colframe=noteborder, boxrule=0.6pt,
+  arc=2pt, left=6pt, right=6pt, top=5pt, bottom=5pt, breakable}
+\newtcolorbox{tipbox}{colback=tipback, colframe=tipborder, boxrule=0.6pt,
+  arc=2pt, left=6pt, right=6pt, top=5pt, bottom=5pt, breakable}
+
+% ── Code blocks ───────────────────────────────────────────────────────────────
+\lstset{
+  backgroundcolor=\color{codeback},
+  basicstyle=\ttfamily\small,
+  frame=none,
+  breaklines=true,
+  columns=fullflexible,
+  showstringspaces=false,
+  xleftmargin=4pt, xrightmargin=4pt,
+  aboveskip=8pt, belowskip=8pt
+}
+
+\setlist[enumerate]{leftmargin=*}
+\setlist[itemize]{leftmargin=*}
+
+\begin{document}
+
+% ── Title page ────────────────────────────────────────────────────────────────
+\thispagestyle{empty}
+\begin{center}
+  {\Huge\bfseries Iterative Chemical Analysis Tutorial --- Part 2}\\[8pt]
+  {\Large Comparing Generated Molecules Against the Known-Actives Baseline}\\[6pt]
+  {\itshape Summer 2026}
+\end{center}
+\vspace{2pt}
+\hrule
+\vspace{18pt}
+
+\tableofcontents
+\newpage
+
+% ================================================================================
+\section{Overview}
+% ================================================================================
+
+Part 1 built and tested every chemical-analysis function you need --- descriptors,
+QED, SA score, Murcko scaffolds, functional-group flags, Morgan fingerprints, and
+Tanimoto similarity --- and ran them once each, on the known-actives datasets for
+CDK2 and P38\_MAPK14. That produced a \textbf{baseline profile} per target:
+\texttt{target\_mols/<TARGET>/analysis/<TARGET>\_actives\_baseline\_profile.csv}, plus
+a handful of figures.
+
+\begin{notebox}
+\textbf{Part 2 does not introduce a new toolkit --- it points the same one at new
+data and adds a comparison.} Now that Iteration 1's generation step has actually
+produced \texttt{generated\_molecules.csv} for both targets, you'll run every Part 1
+function on those molecules too, then hold the two populations up against each
+other: same descriptor, same plot, generated overlaid on actives. On top of that,
+this tutorial adds one genuinely new piece of machinery --- \textbf{cross-set
+Tanimoto similarity} --- to answer the question the research plan actually cares
+about: \emph{how close is anything we generated to a real, validated inhibitor?}
+\end{notebox}
+
+Your role on this project is still the \textbf{iterative chemical analysis}
+component. Concretely, in this tutorial you will:
+
+\begin{itemize}
+  \item Load Iteration 1's generated molecules for a target and run the exact same
+        descriptor/QED/SA-score/scaffold/functional-group functions from Part 1 on
+        them.
+  \item Overlay those results on the actives baseline profile you already saved ---
+        same columns, same plots, a second population on the same axes.
+  \item Compute each generated molecule's nearest-neighbor Tanimoto similarity to the
+        \emph{entire} known-actives set, and flag anything that clears the
+        rediscovery-hit threshold from the research plan ($\theta_{\text{hit}} =
+        0.85$).
+  \item Visualize the closest generated/active pairs side by side, whether or not
+        anything formally clears the hit threshold.
+  \item Project generated molecules into the same PCA descriptor space you built on
+        the actives, to see at a glance whether generation is anywhere near the
+        known-actives region.
+  \item Screen your best candidates for PAINS (pan-assay interference) substructures
+        as a first pass at the expert red-flag annotation from the research plan.
+  \item Save a comparison profile and figures into this iteration's own
+        \texttt{analysis/} folder, and push them to the shared repo.
+\end{itemize}
+
+\begin{notebox}
+\textbf{About Iteration 1 specifically.} $G_1$ is the unmodified pretrained prior ---
+no transfer learning has happened yet, so it is sampling chemical space with zero
+knowledge of either target's known actives. It would be a surprise, not a bug, if
+Iteration 1 produces many (or any) rediscovery hits. Every cell in this tutorial is
+written to behave sensibly at zero hits --- this is a real, functioning pipeline
+stage, not a placeholder, and it is meant to be re-run essentially unchanged on
+Iteration 2, 3, and onward, where hits become the actual point.
+\end{notebox}
+
+\begin{notebox}
+\textbf{Prerequisite.} This tutorial assumes you've completed \emph{Iterative
+Chemical Analysis Tutorial --- Part 1}: both baseline profile CSVs exist and are
+pushed to \texttt{main}. It also assumes the target's Iteration 1 generation step is
+done and pushed --- i.e.\ \texttt{iterations/<TARGET>/1/generation/}
+\texttt{generated\_molecules.csv} exists in the repo. Run \texttt{git pull origin
+main} and confirm both before continuing; if either is missing, check with whoever
+owns that step.
+\end{notebox}
+
+\begin{notebox}
+\textbf{No new setup needed.} This tutorial reuses your existing local VS Code +
+Colab environment from the \emph{VS Code + Colab Server \& GitHub Workflow} setup
+tutorial, exactly as Part 1 did. There is nothing new to install locally --- every
+package is still installed inside the notebook itself, per session.
+\end{notebox}
+
+% ================================================================================
+\section{Part 1: The Big Picture --- What Changes in Part 2}
+% ================================================================================
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{longtable}{p{3.2cm}p{5.6cm}p{4.4cm}}
+\textbf{} & \textbf{Part 1} & \textbf{Part 2} \\ \hline
+\endhead
+Data analyzed & Known actives (ChEMBL) & Iteration 1 generated molecules \\[4pt]
+Ground truth available? & Yes --- measured pIC50 & No --- these are unscored
+  candidates, not validated compounds \\[4pt]
+Comparison & None --- a single population,
+  characterized on its own & Generated vs.\ actives, same metrics overlaid \\[4pt]
+New machinery & Descriptors, QED, SA score,
+  scaffolds, functional groups, fingerprints & Cross-set Tanimoto similarity,
+  rediscovery-hit detection, PAINS screening \\[4pt]
+Output location & \texttt{target\_mols/<TARGET>/analysis/} &
+  \texttt{iterations/<TARGET>/1/analysis/} \\
+\end{longtable}
+\end{center}
+
+Everything else about where chemical analysis sits in the closed loop is unchanged
+from Part 1's own Section 2: generation, Boltz-2 scoring, and gating are not your
+job; characterizing what the generated molecules actually look like, chemically, is.
+
+\begin{notebox}
+\textbf{Why this notebook doesn't need Boltz-2 scores.} Docking/scoring for
+Iteration 1 may or may not have finished by the time you start this tutorial ---
+and none of the analysis in this tutorial needs it. Everything here (descriptors,
+scaffolds, functional groups, Tanimoto similarity to known actives) is computable
+from SMILES alone, exactly like Part 1's actives-only analysis was. If you want to
+additionally color a plot by Boltz-2's predicted potency once that data exists, treat
+it as a bonus extension, not a prerequisite for anything in this tutorial.
+\end{notebox}
+
+% ================================================================================
+\section{Part 2: Repository Structure \& Locating Your Data}
+% ================================================================================
+
+Two inputs, one output folder:
+
+\begin{lstlisting}
+REINVENT_Boltz_Pipeline/
+|-- target_mols/
+|   |-- CDK2/
+|   |   `-- analysis/
+|   |       |-- CDK2_chem_analysis_part1.ipynb
+|   |       `-- CDK2_actives_baseline_profile.csv    <- INPUT (from Part 1)
+|   `-- P38_MAPK14/
+|       `-- analysis/
+|           |-- P38_chem_analysis_part1.ipynb
+|           `-- P38_MAPK14_actives_baseline_profile.csv  <- INPUT (from Part 1)
+|
+`-- iterations/
+    |-- CDK2/
+    |   `-- 1/
+    |       |-- generation/
+    |       |   `-- generated_molecules.csv          <- INPUT (from generation)
+    |       `-- analysis/                             <- NEW: you write here
+    |           |-- CDK2_chem_analysis_iter1.ipynb     <- notebook #1
+    |           |-- CDK2_iter1_comparison_profile.csv  <- OUTPUT
+    |           `-- *.png                              <- OUTPUT
+    `-- P38_MAPK14/
+        `-- 1/
+            |-- generation/
+            |   `-- generated_molecules.csv           <- INPUT (from generation)
+            `-- analysis/                              <- NEW: you write here
+                |-- P38_chem_analysis_iter1.ipynb       <- notebook #2
+                |-- P38_MAPK14_iter1_comparison_profile.csv  <- OUTPUT
+                `-- *.png                                <- OUTPUT
+\end{lstlisting}
+
+\begin{notebox}
+Note the naming: your Part 1 notebooks are \texttt{<TARGET>\_chem\_analysis\_part1.ipynb};
+these are \texttt{<TARGET>\_chem\_analysis\_iter<N>.ipynb}. The \texttt{<N>} makes the
+same filename pattern reusable for Iteration 2, 3, and onward without inventing a new
+convention each time --- see Part 9.
+\end{notebox}
+
+% ================================================================================
+\section{Part 3: Creating Your Notebooks}
+% ================================================================================
+
+Same two-notebook structure as Part 1 -- one per target, each connected to its own
+fresh Colab kernel:
+
+\begin{enumerate}
+  \item In VS Code, create \texttt{iterations/CDK2/1/analysis/CDK2\_chem\_analysis\_iter1.ipynb}
+        (creating the \texttt{analysis/} folder first if it only contains
+        \texttt{placeholder.txt} so far).
+  \item Connect it to a Colab kernel exactly as in Part 1 --- \textbf{Select Kernel}
+        $\rightarrow$ \textbf{Select Another Kernel...} $\rightarrow$ \textbf{Colab}
+        $\rightarrow$ sign in $\rightarrow$ \textbf{CPU} (nothing here needs a GPU).
+  \item Work through Cells 1--17 below with \texttt{TARGET\_NAME = "CDK2"} in Cell 3.
+  \item Once that notebook is complete, create the second notebook at
+        \texttt{iterations/P38\_MAPK14/1/analysis/P38\_chem\_analysis\_iter1.ipynb},
+        connect \emph{it} to its own fresh Colab kernel, and repeat with Cell 3's
+        \texttt{TARGET\_NAME} and paths changed to the P38 values.
+\end{enumerate}
+
+\begin{tipbox}
+\textbf{Tip.} The fastest way to build the second notebook is still to duplicate the
+first one (VS Code Explorer $\rightarrow$ right-click $\rightarrow$ Copy/Paste, then
+rename and move it), exactly as in Part 1.
+\end{tipbox}
+
+Cells 1 and 2 (install packages, clone the repo onto the Colab VM) are identical to
+Part 1 -- reproduced here for completeness since this is a new notebook with no memory
+of the last one:
+
+\textbf{Cell 1: Installing Everything}
+\begin{lstlisting}
+!pip install rdkit pandas numpy matplotlib seaborn scikit-learn
+\end{lstlisting}
+
+\textbf{Cell 2: Cloning the Repo onto the Colab VM}
+\begin{lstlisting}
+import os
+
+REPO_ROOT = "/content/REINVENT_Boltz_Pipeline"
+
+if not os.path.exists(REPO_ROOT):
+    !git clone https://github.com/ibrahimwichka/REINVENT_Boltz_Pipeline.git {REPO_ROOT}
+else:
+    !git -C {REPO_ROOT} pull origin main
+
+print(os.path.exists(REPO_ROOT))
+\end{lstlisting}
+
+% ================================================================================
+\section{Part 4: Concepts Primer --- What's New in Part 2}
+% ================================================================================
+
+Everything from Part 1's primer still applies (Murcko scaffold, SMARTS, Lipinski,
+QED, SA score, Morgan fingerprint / Tanimoto). Two new ideas for this tutorial:
+
+\begin{itemize}
+  \item \textbf{Cross-set Tanimoto similarity (rediscovery hit detection).} In Part 1
+        you measured Tanimoto similarity \emph{within} one set (nearest-neighbor
+        distance among the actives themselves, as an internal diversity check). Here
+        you measure it \emph{across} two sets: for every generated molecule, its
+        maximum similarity to \emph{any} molecule in the known-actives set. The
+        research plan (Section 1.5) calls this $\text{sim}_{\max}(m, \mathscr{A})$,
+        and declares a \textbf{rediscovery hit} when
+        $\text{sim}_{\max} \geq \theta_{\text{hit}} = 0.85$ (near-identical scaffolds;
+        $\theta_{\text{hit}} = 1.0$ would mean an exact SMILES match).
+  \item \textbf{PAINS (pan-assay interference compounds).} A catalogue of
+        substructures empirically known to cause false positives across many
+        unrelated bioassays --- not necessarily toxic or unsynthesizable, just
+        chemically ``too reactive/promiscuous to trust'' as a real hit. RDKit ships a
+        built-in PAINS filter catalogue; flagging your closest generated-to-active
+        matches against it is a fast first pass at the research plan's
+        (Section 3.6) red-flag identification step.
+\end{itemize}
+
+% ================================================================================
+\section{Part 5: Building the Notebook, Step by Step}
+% ================================================================================
+
+\begin{notebox}
+Build all of this once, in your CDK2 notebook, with \texttt{TARGET\_NAME = "CDK2"}.
+Once it all works, repeat the exact same cells in your P38\_MAPK14 notebook (Part 3).
+\end{notebox}
+
+\subsection{Cell 3: Setting the Target, Iteration, and Data Paths}
+
+This is the only cell that differs between your two notebooks --- and the only
+number you'll change when you re-run this whole notebook on a later iteration
+(Part 9):
+
+\begin{lstlisting}
+from pathlib import Path
+
+# --- The only lines that change between targets/iterations ---
+TARGET_NAME       = "CDK2"                                  # or "P38_MAPK14"
+ITERATION         = 1
+ACTIVES_BASELINE  = "CDK2_actives_baseline_profile.csv"      # or "P38_MAPK14_..."
+# ---------------------------------------------------------------
+
+REPO_ROOT_PATH = Path(REPO_ROOT)
+
+GENERATED_PATH   = (REPO_ROOT_PATH / "iterations" / TARGET_NAME / str(ITERATION)
+                     / "generation" / "generated_molecules.csv")
+BASELINE_PATH    = (REPO_ROOT_PATH / "target_mols" / TARGET_NAME / "analysis"
+                     / ACTIVES_BASELINE)
+ANALYSIS_DIR     = (REPO_ROOT_PATH / "iterations" / TARGET_NAME / str(ITERATION)
+                     / "analysis")
+ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
+
+print(GENERATED_PATH.exists())
+print(BASELINE_PATH.exists())
+print(ANALYSIS_DIR)
+\end{lstlisting}
+
+Both \texttt{.exists()} calls should print \texttt{True}. If either is \texttt{False},
+stop here --- see Part 8's troubleshooting entry before continuing.
+
+\subsection{Cell 4: Imports}
+
+Same as Part 1, plus two additions for this tutorial's new machinery
+(\texttt{DataStructs} for bulk similarity, \texttt{Draw} and \texttt{FilterCatalog}
+for visualization and PAINS screening):
+
+\begin{lstlisting}
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+from rdkit import Chem, DataStructs
+from rdkit.Chem import Descriptors, Crippen, Lipinski, QED, rdMolDescriptors
+from rdkit.Chem import rdFingerprintGenerator, Draw
+from rdkit.Chem import FilterCatalog
+from rdkit.Chem.Scaffolds import MurckoScaffold
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
+
+sns.set_theme(style="whitegrid")
+\end{lstlisting}
+
+\begin{notebox}
+\textbf{The SA score fetch from Part 1 still applies here.} If you're computing SA
+score in this notebook too (Cell 7 below reuses it), remember it's not part of the
+pip-installable \texttt{rdkit} package --- re-run Part 1's \texttt{!mkdir}/\texttt{!curl}
+cell for \texttt{sascorer.py}/\texttt{fpscores.pkl.gz} once per session before importing
+it, exactly as before.
+\end{notebox}
+
+\subsection{Cell 5: Loading Generated Molecules and the Actives Baseline}
+
+\begin{lstlisting}
+generated_raw = pd.read_csv(GENERATED_PATH)
+print(TARGET_NAME, "Iteration", ITERATION, "generated:", generated_raw.shape)
+generated_raw.head()
+
+baseline = pd.read_csv(BASELINE_PATH)
+print(TARGET_NAME, "actives baseline:", baseline.shape)
+baseline.head()
+\end{lstlisting}
+
+\begin{notebox}
+\textbf{Reusing Part 1's saved work, not recomputing it.} \texttt{baseline} already
+has every descriptor, QED, SA score, scaffold, and functional-group flag computed for
+the actives, from Part 1's Cell 14. You do not need to re-run any of Part 1's
+functions on the actives here --- only on the newly generated molecules.
+\end{notebox}
+
+\subsection{Cell 6: Cleaning and Canonicalizing the Generated Molecules}
+
+Identical function to Part 1's Cell 6, applied to the new data:
+
+\begin{lstlisting}
+def canonicalize(smiles):
+    """Return a canonical SMILES string, or None if RDKit can't parse it."""
+    if not isinstance(smiles, str) or not smiles.strip():
+        return None
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        return None
+    return Chem.MolToSmiles(mol)
+
+def clean_generated(df_raw, smiles_col):
+    df = df_raw.copy()
+    df["canonical_smiles"] = df[smiles_col].apply(canonicalize)
+    n_before = len(df)
+    df = df.dropna(subset=["canonical_smiles"])
+    df = df.drop_duplicates(subset=["canonical_smiles"]).reset_index(drop=True)
+    print(f"kept {len(df)} of {n_before} rows after canonicalization + dedup")
+    return df
+
+gen_df = clean_generated(generated_raw, smiles_col="SMILES")
+\end{lstlisting}
+
+\begin{notebox}
+A generated batch is expected to drop a few more rows here than the actives did in
+Part 1 --- an untrained/unbiased prior samples some chemically invalid strings, which
+is exactly what \texttt{unique\_molecules = true} and RDKit's own parsing failures are
+both catching. A handful of dropped rows out of thousands is normal; if you lose a
+large fraction, flag it to whoever ran generation.
+\end{notebox}
+
+\subsection{Cell 7: Recomputing Descriptors, QED, SA Score, Scaffold, and Functional
+Groups}
+
+Paste in every \texttt{add\_*} function from Part 1 unchanged, and run them on
+\texttt{gen\_df} this time instead of the actives:
+
+\begin{lstlisting}
+def add_descriptors(df):
+    mols = [Chem.MolFromSmiles(s) for s in df["canonical_smiles"]]
+    df = df.copy()
+    df["MW"]   = [Descriptors.MolWt(m) for m in mols]
+    df["cLogP"] = [Crippen.MolLogP(m) for m in mols]
+    df["HBD"]  = [Lipinski.NumHDonors(m) for m in mols]
+    df["HBA"]  = [Lipinski.NumHAcceptors(m) for m in mols]
+    df["TPSA"] = [rdMolDescriptors.CalcTPSA(m) for m in mols]
+    return df
+
+def add_qed(df):
+    mols = [Chem.MolFromSmiles(s) for s in df["canonical_smiles"]]
+    df = df.copy()
+    df["QED"] = [QED.qed(m) for m in mols]
+    return df
+
+def add_sa_score(df):
+    mols = [Chem.MolFromSmiles(s) for s in df["canonical_smiles"]]
+    df = df.copy()
+    df["SA_score"] = [sascorer.calculateScore(m) for m in mols]
+    return df
+
+def add_scaffold(df):
+    mols = [Chem.MolFromSmiles(s) for s in df["canonical_smiles"]]
+    df = df.copy()
+    df["scaffold"] = [
+        Chem.MolToSmiles(MurckoScaffold.GetScaffoldForMol(m)) for m in mols
+    ]
+    return df
+
+FUNCTIONAL_GROUP_SMARTS = {
+    "hydroxyl":     "[OX2H]",
+    "amine":        "[NX3;H2,H1;!$(NC=O)]",
+    "carbonyl":     "[CX3]=[OX1]",
+    "amide":        "C(=O)N",
+    "halogen_F":    "[#9]",
+    "halogen_Cl":   "[#17]",
+    "halogen_Br":   "[#35]",
+    "aromatic_ring": "a1aaaaa1",
+    "piperidine":   "C1CCNCC1",
+    "piperazine":   "C1CNCCN1",
+    "morpholine":   "C1COCCN1",
+}
+FUNCTIONAL_GROUP_PATTERNS = {
+    name: Chem.MolFromSmarts(smarts) for name, smarts in FUNCTIONAL_GROUP_SMARTS.items()
+}
+
+def add_functional_group_flags(df):
+    mols = [Chem.MolFromSmiles(s) for s in df["canonical_smiles"]]
+    df = df.copy()
+    for name, patt in FUNCTIONAL_GROUP_PATTERNS.items():
+        df[f"has_{name}"] = [m.HasSubstructMatch(patt) for m in mols]
+    return df
+
+gen_df = add_descriptors(gen_df)
+gen_df = add_qed(gen_df)
+gen_df = add_sa_score(gen_df)
+gen_df = add_scaffold(gen_df)
+gen_df = add_functional_group_flags(gen_df)
+
+gen_df[["MW", "cLogP", "HBD", "HBA", "TPSA", "QED", "SA_score"]].describe()
+\end{lstlisting}
+
+\begin{notebox}
+\textbf{Copy these definitions from your Part 1 notebook rather than retyping them.}
+They must be character-for-character identical, since the whole point of Part 2 is
+comparing values computed the exact same way on two different molecule sets. If
+Part 1's functions ever change, update both notebooks together.
+\end{notebox}
+
+\subsection{Cell 8: Overlaid Distribution Comparisons}
+
+The same descriptor histograms as Part 1's Cell 7/8/9, but with both populations on
+one axis:
+
+\begin{lstlisting}
+DESCRIPTOR_COLS = ["MW", "cLogP", "HBD", "HBA", "TPSA", "QED", "SA_score"]
+
+compare_long = pd.concat([
+    baseline[DESCRIPTOR_COLS].assign(source="known actives"),
+    gen_df[DESCRIPTOR_COLS].assign(source=f"iter{ITERATION} generated"),
+], ignore_index=True)
+
+fig, axes = plt.subplots(3, 3, figsize=(13, 10))
+for ax, col in zip(axes.flat, DESCRIPTOR_COLS):
+    sns.histplot(data=compare_long, x=col, hue="source", stat="density",
+                 common_norm=False, kde=True, alpha=0.45, ax=ax)
+for ax in axes.flat[len(DESCRIPTOR_COLS):]:
+    ax.set_visible(False)
+fig.suptitle(f"{TARGET_NAME} Iteration {ITERATION}: generated vs. known actives")
+fig.tight_layout()
+fig.savefig(ANALYSIS_DIR / f"{TARGET_NAME}_iter{ITERATION}_descriptor_comparison.png",
+            dpi=150, bbox_inches="tight")
+plt.show()
+\end{lstlisting}
+
+\begin{notebox}
+\textbf{Why \texttt{stat="density"}, \texttt{common\_norm=False}?} The two populations
+are very different sizes (thousands of generated molecules vs.\ a differently-sized
+actives set). Plotting raw counts would make whichever set is larger dominate the
+chart visually regardless of shape. Density-normalizing each population independently
+lets you compare \emph{shape}, which is what actually matters here.
+\end{notebox}
+
+\subsection{Cell 9: Scaffold Diversity \& Overlap}
+
+Beyond just counting unique scaffolds per set (Part 1's Cell 10), check whether any
+generated molecule shares an \emph{exact} Murcko scaffold with a known active ---
+a cheap, complementary signal to full Tanimoto similarity (Cell 12):
+
+\begin{lstlisting}
+n_gen_scaffolds  = gen_df["scaffold"].nunique()
+n_act_scaffolds  = baseline["scaffold"].nunique()
+shared_scaffolds = set(gen_df["scaffold"]) & set(baseline["scaffold"])
+
+print(f"{TARGET_NAME} iter{ITERATION}: {n_gen_scaffolds} unique scaffolds "
+      f"across {len(gen_df)} generated molecules")
+print(f"{TARGET_NAME} actives: {n_act_scaffolds} unique scaffolds "
+      f"across {len(baseline)} molecules")
+print(f"Scaffolds appearing in BOTH sets: {len(shared_scaffolds)}")
+
+top_gen_scaffolds = gen_df["scaffold"].value_counts().head(10)
+fig, ax = plt.subplots(figsize=(8, 4))
+top_gen_scaffolds.plot(kind="bar", ax=ax)
+ax.set_ylabel("count")
+ax.set_title(f"{TARGET_NAME} iter{ITERATION} generated: top 10 Murcko scaffolds")
+plt.xticks(rotation=75, ha="right")
+plt.tight_layout()
+fig.savefig(ANALYSIS_DIR / f"{TARGET_NAME}_iter{ITERATION}_top_scaffolds.png",
+            dpi=150, bbox_inches="tight")
+plt.show()
+\end{lstlisting}
+
+\begin{notebox}
+\textbf{On Iteration 1, expect this number to be small or zero.} An exact scaffold
+match is a much higher bar than a Tanimoto similarity match --- it's still worth
+tracking every iteration (Section 3.2 of the research plan), since a rising count
+over time is a very direct sign of convergence.
+\end{notebox}
+
+\subsection{Cell 10: Functional Group Frequency Comparison}
+
+Same pattern as Cell 8, applied to the boolean flag columns instead of numeric
+descriptors:
+
+\begin{lstlisting}
+flag_cols = [f"has_{name}" for name in FUNCTIONAL_GROUP_SMARTS]
+
+freq_compare = pd.DataFrame({
+    "known actives": baseline[flag_cols].mean(),
+    f"iter{ITERATION} generated": gen_df[flag_cols].mean(),
+})
+freq_compare.index = [c.replace("has_", "") for c in freq_compare.index]
+
+fig, ax = plt.subplots(figsize=(10, 4.5))
+freq_compare.plot(kind="bar", ax=ax)
+ax.set_ylabel("fraction of molecules containing group")
+ax.set_title(f"{TARGET_NAME} iter{ITERATION}: functional group frequency, "
+             "generated vs. actives")
+plt.xticks(rotation=45, ha="right")
+plt.tight_layout()
+fig.savefig(ANALYSIS_DIR / f"{TARGET_NAME}_iter{ITERATION}_functional_group_frequency.png",
+            dpi=150, bbox_inches="tight")
+plt.show()
+\end{lstlisting}
+
+\subsection{Cell 11: Cross-Set Tanimoto Similarity to Known Actives}
+
+The new core machinery of this tutorial. For every generated molecule, find its
+single nearest neighbor across the \emph{entire} actives set:
+
+\begin{lstlisting}
+morgan_gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
+
+def add_fingerprints(df):
+    mols = [Chem.MolFromSmiles(s) for s in df["canonical_smiles"]]
+    df = df.copy()
+    df["fingerprint"] = [morgan_gen.GetFingerprint(m) for m in mols]
+    return df
+
+gen_df   = add_fingerprints(gen_df)
+baseline_fps_df = add_fingerprints(baseline.rename(columns={"canonical_smiles": "canonical_smiles"}))
+active_fps = list(baseline_fps_df["fingerprint"])
+
+def nearest_active(fp):
+    """Return (max Tanimoto similarity, index into baseline of the nearest active)."""
+    sims = DataStructs.BulkTanimotoSimilarity(fp, active_fps)
+    best_idx = int(np.argmax(sims))
+    return sims[best_idx], best_idx
+
+results = [nearest_active(fp) for fp in gen_df["fingerprint"]]
+gen_df["nearest_active_sim"] = [r[0] for r in results]
+gen_df["nearest_active_idx"] = [r[1] for r in results]
+
+print(f"{TARGET_NAME} iter{ITERATION}: mean nearest-active Tanimoto = "
+      f"{gen_df['nearest_active_sim'].mean():.3f}, "
+      f"max = {gen_df['nearest_active_sim'].max():.3f}")
+\end{lstlisting}
+
+\begin{notebox}
+\textbf{Why \texttt{BulkTanimotoSimilarity} and not a Python double loop.} A naive
+loop comparing every generated molecule to every active is $O(n_{\text{gen}} \times
+n_{\text{actives}})$ in pure Python --- with $\sim$5{,}000 generated molecules and
+1{,}400--3{,}860 actives, that's slow enough to notice. \texttt{BulkTanimotoSimilarity}
+compares one fingerprint against a whole list in RDKit's compiled C++ code, so calling
+it once per generated molecule (rather than nesting two Python loops) keeps this cell
+running in seconds to low minutes rather than much longer. This is the exact function
+Part 1's troubleshooting section (\#6) pointed you toward for this reason.
+\end{notebox}
+
+\subsection{Cell 12: Rediscovery Hit Detection}
+
+Apply the research plan's threshold (Section 1.5) to flag actual hits, and report
+where you stand relative to it even when there are none:
+
+\begin{lstlisting}
+THETA_HIT = 0.85   # research plan Section 1.5: near-identical scaffold
+THETA_EXACT = 1.0  # exact canonical SMILES match
+
+hits = gen_df[gen_df["nearest_active_sim"] >= THETA_HIT].copy()
+exact_hits = gen_df[gen_df["nearest_active_sim"] >= THETA_EXACT].copy()
+
+print(f"{TARGET_NAME} iter{ITERATION}: {len(hits)} rediscovery hit(s) "
+      f"(sim >= {THETA_HIT}) out of {len(gen_df)} generated molecules")
+print(f"  of which {len(exact_hits)} are exact matches (sim = 1.0)")
+
+if len(hits) == 0:
+    print("\nNo hits yet -- expected for Iteration 1. See the closest pairs below "
+          "instead; re-run this exact cell on later iterations to watch this "
+          "number move.")
+\end{lstlisting}
+
+\begin{notebox}
+\textbf{This is the expected outcome for Iteration 1.} Zero (or very few) hits here
+is not a bug and does not mean anything is broken --- $G_1$ has had no transfer
+learning yet. The value of this cell is in re-running it unchanged, iteration after
+iteration, and watching the hit count (and $\bar{T}_t$, the mean nearest-neighbor
+similarity from the print statement above) move as the research plan's convergence
+metrics predict they should (Section 1.5).
+\end{notebox}
+
+\subsection{Cell 13: Visualizing the Closest Pairs}
+
+Whether or not any formal hits exist, render the top few closest generated/active
+pairs side by side --- this is the research plan's Section 1.6 rediscovery hit
+catalogue, and it's the payoff for Cell 11's work:
+
+\begin{lstlisting}
+N_SHOW = 6
+top_pairs = gen_df.sort_values("nearest_active_sim", ascending=False).head(N_SHOW)
+
+mols_to_draw = []
+legends = []
+for _, row in top_pairs.iterrows():
+    gen_mol = Chem.MolFromSmiles(row["canonical_smiles"])
+    act_row = baseline.iloc[row["nearest_active_idx"]]
+    act_mol = Chem.MolFromSmiles(act_row["canonical_smiles"])
+
+    mols_to_draw += [gen_mol, act_mol]
+    legends += [
+        f"generated, sim={row['nearest_active_sim']:.2f}",
+        "nearest known active",
+    ]
+
+img = Draw.MolsToGridImage(
+    mols_to_draw, molsPerRow=2, subImgSize=(320, 280), legends=legends
+)
+img.save(str(ANALYSIS_DIR / f"{TARGET_NAME}_iter{ITERATION}_closest_pairs.png"))
+img
+\end{lstlisting}
+
+\begin{notebox}
+\textbf{Reading this grid.} Each row is one generated molecule (left) next to its
+single nearest known active (right), most-similar pair first. On Iteration 1, don't
+expect visual resemblance --- this is establishing what the \emph{comparison
+mechanism} produces so that when later iterations start producing genuinely close
+pairs, you already know exactly where to look and how to read the output.
+\end{notebox}
+
+\subsection{Cell 14: PCA --- Projecting Generated Molecules into the Actives' Descriptor
+Space}
+
+Reuses Part 1's Cell 16 exactly, but fits the PCA transform on the actives only, then
+projects \emph{both} populations into that same space so they're directly comparable:
+
+\begin{lstlisting}
+feature_cols = ["MW", "cLogP", "HBD", "HBA", "TPSA", "QED"]
+
+scaler = StandardScaler().fit(baseline[feature_cols])
+pca = PCA(n_components=2).fit(scaler.transform(baseline[feature_cols]))
+
+act_pca = pca.transform(scaler.transform(baseline[feature_cols]))
+gen_pca = pca.transform(scaler.transform(gen_df[feature_cols]))
+
+fig, ax = plt.subplots(figsize=(7, 6))
+ax.scatter(act_pca[:, 0], act_pca[:, 1], alpha=0.5, s=14, label="known actives")
+ax.scatter(gen_pca[:, 0], gen_pca[:, 1], alpha=0.4, s=14,
+           label=f"iter{ITERATION} generated")
+ax.set_xlabel("PC1")
+ax.set_ylabel("PC2")
+ax.set_title(f"{TARGET_NAME}: generated vs. actives in actives-fitted PCA space "
+             f"({pca.explained_variance_ratio_.sum():.0%} variance explained)")
+ax.legend()
+fig.tight_layout()
+fig.savefig(ANALYSIS_DIR / f"{TARGET_NAME}_iter{ITERATION}_pca_comparison.png",
+            dpi=150, bbox_inches="tight")
+plt.show()
+\end{lstlisting}
+
+\begin{notebox}
+\textbf{Fit on actives, transform both --- never the other way around.} The actives
+region is the fixed reference frame you're checking convergence against, so the PCA
+axes themselves must be defined only by the actives (this is exactly what Part 1's
+Cell 16 flagged as worth revisiting once generated molecules exist). If you instead
+fit PCA on the combined set, the axes would shift depending on what happened to get
+generated that round, and plots from different iterations would no longer be
+comparable to each other.
+\end{notebox}
+
+\subsection{Cell 15: PAINS Screening on Your Closest Candidates}
+
+A first pass at the research plan's Section 3.6 red-flag identification, run on the
+same top candidates from Cell 13:
+
+\begin{lstlisting}
+params = FilterCatalog.FilterCatalogParams()
+params.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.PAINS)
+pains_catalog = FilterCatalog.FilterCatalog(params)
+
+def pains_flags(smiles_list):
+    flagged = []
+    for smi in smiles_list:
+        mol = Chem.MolFromSmiles(smi)
+        match = pains_catalog.GetFirstMatch(mol)
+        flagged.append(match.GetDescription() if match else None)
+    return flagged
+
+top_pairs = top_pairs.copy()
+top_pairs["pains_flag"] = pains_flags(top_pairs["canonical_smiles"])
+top_pairs[["canonical_smiles", "nearest_active_sim", "pains_flag"]]
+\end{lstlisting}
+
+\begin{notebox}
+\textbf{What a PAINS flag means, and doesn't mean.} A non-\texttt{None} value names
+the specific problematic substructure RDKit's catalogue matched (e.g.\ a
+quinone or a rhodanine). It is a red flag worth noting in an expert annotation, not
+an automatic disqualification --- some genuinely useful compounds do contain PAINS
+substructures. Treat this column as something a human reviewer reads, per the
+research plan's own framing of Section 3.6 as manual/expert annotation supported by
+computational flags, not replaced by them.
+\end{notebox}
+
+\subsection{Cell 16: Assembling and Saving the Comparison Profile}
+
+Pull everything computed on the generated set into one saved table --- this is
+Part 2's core deliverable, mirroring Part 1's Cell 14:
+
+\begin{lstlisting}
+comparison_cols = [
+    "canonical_smiles", "MW", "cLogP", "HBD", "HBA", "TPSA",
+    "QED", "SA_score", "scaffold", "nearest_active_sim",
+] + flag_cols
+
+comparison = gen_df[comparison_cols]
+comparison_out = ANALYSIS_DIR / f"{TARGET_NAME}_iter{ITERATION}_comparison_profile.csv"
+comparison.to_csv(comparison_out, index=False)
+
+print("saved:", comparison_out)
+print(f"rediscovery hits (sim >= {THETA_HIT}):", len(hits))
+\end{lstlisting}
+
+\subsection{Cell 17: Bringing Everything Back to Your Laptop}
+
+Identical pattern to Part 1's Cell 15:
+
+\begin{lstlisting}
+import shutil
+from google.colab import files
+
+zip_base = f"/content/{TARGET_NAME}_iter{ITERATION}_analysis"
+shutil.make_archive(zip_base, "zip", ANALYSIS_DIR)
+files.download(f"{zip_base}.zip")
+\end{lstlisting}
+
+\begin{notebox}
+Unzip this into \texttt{iterations/<TARGET>/1/analysis/} inside your \textbf{local}
+repo clone, alongside the notebook file, exactly as Part 1's Cell 15 described for
+\texttt{target\_mols/<TARGET>/analysis/}.
+\end{notebox}
+
+% ================================================================================
+\section{Part 6: Saving Your Work \& Git Workflow}
+% ================================================================================
+
+Same direct-to-\texttt{main} workflow as Part 1 and the rest of the team --- no fork,
+no Pull Request. Run these from your \textbf{local} terminal, not a Colab cell.
+
+\begin{enumerate}
+  \item \textbf{Save each notebook} (Cmd/Ctrl+S in VS Code).
+
+  \item \textbf{Make sure both zips from Cell 17 have been unzipped} into
+    \texttt{iterations/CDK2/1/analysis/} and \texttt{iterations/P38\_MAPK14/1/analysis/}
+    in your local clone, alongside each notebook file.
+
+  \item \textbf{Pull first} --- the golden rule still applies:
+\begin{lstlisting}
+cd /path/to/your/local/REINVENT_Boltz_Pipeline
+git pull origin main
+\end{lstlisting}
+
+  \item \textbf{Check what's changed:}
+\begin{lstlisting}
+git status
+\end{lstlisting}
+    You should see both \texttt{iterations/<TARGET>/1/analysis/} folders listed as
+    untracked or modified, each containing a notebook, a comparison profile CSV, and
+    several PNGs.
+
+  \item \textbf{Stage and commit} --- adding each whole folder is simpler than listing
+    every figure individually:
+\begin{lstlisting}
+git add iterations/CDK2/1/analysis/
+git add iterations/P38_MAPK14/1/analysis/
+git commit -m "Chemical analysis Part 2: iter1 comparison vs. actives baseline, CDK2 and P38"
+\end{lstlisting}
+
+  \item \textbf{Pull again, then push} --- same reasoning as Part 1: catch any
+    conflicting changes before you push, not after.
+\begin{lstlisting}
+git pull origin main
+git push origin main
+\end{lstlisting}
+\end{enumerate}
+
+\begin{notebox}
+\textbf{No fork, no Pull Request, same as the rest of the team.} This project works
+directly on \texttt{main} --- everyone pulls, works, and pushes straight back to
+\texttt{main}, relying on personal 3+3-code file and folder naming to avoid
+collisions rather than branches or review.
+\end{notebox}
+
+\begin{tipbox}
+\textbf{End state to check for:} browsing to \texttt{iterations/CDK2/1/analysis/} on
+GitHub should show \texttt{CDK2\_chem\_analysis\_iter1.ipynb}, a comparison profile
+CSV, and several PNG figures side by side --- all viewable directly on GitHub without
+cloning anything. Same for \texttt{iterations/P38\_MAPK14/1/analysis/}.
+\end{tipbox}
+
+% ================================================================================
+\section{Part 7: Common Errors \& Troubleshooting}
+% ================================================================================
+
+\begin{enumerate}
+  \item \textbf{\texttt{GENERATED\_PATH.exists()} prints \texttt{False}}
+
+    This means Iteration 1 generation hasn't finished (or hasn't been pushed to
+    \texttt{main}) for this target yet. Confirm with whoever owns generation for that
+    target before continuing --- there's nothing to analyze until
+    \texttt{generated\_molecules.csv} exists in the repo.
+
+  \item \textbf{\texttt{BASELINE\_PATH.exists()} prints \texttt{False}}
+
+    Part 1 hasn't been completed/pushed for this target. Go finish and push Part 1's
+    notebook for this target first --- Part 2 has nothing to compare against without
+    it.
+
+  \item \textbf{\texttt{ModuleNotFoundError} for \texttt{rdkit}, or an import error on
+    \texttt{sascorer}}
+
+    Same root causes as Part 1's troubleshooting \#1 and \#4: your Colab runtime
+    reconnected as a fresh machine. Re-run Cell 1 (and, if you're computing SA score,
+    the \texttt{sascorer} fetch cell from Part 1) before continuing.
+
+  \item \textbf{Cell 11 (cross-set Tanimoto) runs for a very long time}
+
+    Confirm you're calling \texttt{DataStructs.BulkTanimotoSimilarity(fp, active\_fps)}
+    once per generated molecule, not a nested Python loop over both sets --- see the
+    note under Cell 11. If it's still slow, print \texttt{len(gen\_df)} and
+    \texttt{len(active\_fps)} to sanity-check you're not accidentally comparing against
+    a much larger set than expected (e.g.\ an unfiltered raw export instead of the
+    canonicalized baseline).
+
+  \item \textbf{\texttt{img} in Cell 13 doesn't display inline}
+
+    \texttt{Draw.MolsToGridImage} sometimes returns a plain PIL image rather than an
+    auto-displaying one depending on your RDKit/Jupyter version. The
+    \texttt{img.save(...)} line still writes the file regardless --- open the saved
+    PNG directly from \texttt{ANALYSIS\_DIR} if the inline cell output looks empty.
+
+  \item \textbf{\texttt{FilterCatalog.FilterCatalogParams.FilterCatalogs} raises an
+    \texttt{AttributeError}}
+
+    This usually means an old or minimal RDKit build. Confirm your version with
+    \texttt{import rdkit; print(rdkit.\_\_version\_\_)} and re-run Cell 1's
+    \texttt{!pip install rdkit} to pick up a current release if it looks outdated.
+
+  \item \textbf{\texttt{git status} shows nothing to commit, even though you just ran
+    the whole notebook}
+
+    Same cause as Part 1's \#8: you skipped Cell 17's zip-and-download step, or
+    downloaded the zip but never unzipped it into your local clone. Go back, download,
+    and extract into \texttt{iterations/<TARGET>/1/analysis/} before staging.
+
+  \item \textbf{\texttt{"Updates were rejected because the remote contains work that
+    you do not have locally"}}
+
+    Someone else pushed after your last pull. Fix:
+\begin{lstlisting}
+git pull origin main
+git push origin main
+\end{lstlisting}
+\end{enumerate}
+
+% ================================================================================
+\section{Part 8: What's Next --- Running This on Later Iterations}
+% ================================================================================
+
+\begin{notebox}
+Part 2 is complete once each target's \texttt{iterations/<TARGET>/1/analysis/} folder
+contains that iteration's notebook, comparison profile CSV, and figures, all pushed to
+\texttt{main}.
+\end{notebox}
+
+Nothing about later iterations requires new concepts beyond what's in this tutorial.
+For Iteration 2 onward:
+
+\begin{itemize}
+  \item Change exactly one line in Cell 3: \texttt{ITERATION = 2} (and create a new
+        notebook file, e.g.\ \texttt{CDK2\_chem\_analysis\_iter2.ipynb}, following the
+        same duplicate-and-rename approach as Part 3).
+  \item Every other cell runs unchanged --- same functions, new data.
+  \item Track the trajectory metrics across iterations rather than reading each one in
+        isolation: rising unique-scaffold overlap (Cell 9), rising mean nearest-active
+        Tanimoto similarity (Cell 11), and a growing rediscovery hit count (Cell 12)
+        are the concrete signs of convergence described in Section 1.5/3.2 of the
+        research plan. A simple line plot of these three numbers across iteration
+        folders, once two or more iterations exist, is a natural next addition.
+  \item Once gating/top-$K$ selection exists as a pipeline step, point
+        \texttt{GENERATED\_PATH} in Cell 3 at that iteration's top-$K$ SMILES file
+        instead of the full \texttt{generated\_molecules.csv} --- the research plan's
+        chemical analysis section (Section 3.1) specifies the top-$K$ set as the
+        intended input, and every cell in this notebook works unchanged either way.
+\end{itemize}
+
+% ================================================================================
+\section*{Quick Reference}
+\addcontentsline{toc}{section}{Quick Reference}
+% ================================================================================
+
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{longtable}{p{5.4cm}p{7.1cm}}
+\textbf{Task} & \textbf{Command / Location} \\ \hline
+\endhead
+Pull latest files (local) & \texttt{git pull origin main} \\
+Connect notebook to Colab & Click \textbf{Select Kernel} $\rightarrow$ Select Another
+  Kernel $\rightarrow$ Colab \\
+Install packages (Cell 1) & \texttt{!pip install rdkit pandas numpy matplotlib seaborn
+  scikit-learn} \\
+Clone repo onto Colab VM (Cell 2) & \texttt{!git clone <repo URL>} \\
+Set target, iteration \& paths (Cell 3) & \texttt{TARGET\_NAME = "CDK2"},
+  \texttt{ITERATION = 1} \\
+Load generated molecules & \texttt{pd.read\_csv(GENERATED\_PATH)} \\
+Load actives baseline (from Part 1) & \texttt{pd.read\_csv(BASELINE\_PATH)} \\
+Cross-set nearest-active similarity & \texttt{DataStructs.BulkTanimotoSimilarity(fp,
+  active\_fps)} \\
+Flag a rediscovery hit & \texttt{nearest\_active\_sim >= 0.85} \\
+Draw a molecule grid & \texttt{Draw.MolsToGridImage(mols, legends=...)} \\
+Screen for PAINS & \texttt{pains\_catalog.GetFirstMatch(mol)} \\
+Fit PCA on actives, project both & \texttt{pca.fit(...)} on baseline, then
+  \texttt{pca.transform(...)} on both \\
+Save a figure into the analysis folder & \texttt{fig.savefig(ANALYSIS\_DIR /
+  "name.png")} \\
+Zip \& download the analysis folder (Cell 17) & \texttt{shutil.make\_archive(...)};
+  \texttt{files.download(...)} \\
+Stage new files (local) & \texttt{git add iterations/<TARGET>/1/analysis/} \\
+Commit (local) & \texttt{git commit -m "message"} \\
+Push to shared repo (local) & \texttt{git push origin main} \\
+\end{longtable}
+\end{center}
+
+\end{document}

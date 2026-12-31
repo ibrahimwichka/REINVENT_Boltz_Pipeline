@@ -1,0 +1,13 @@
+build/
+*.aux
+*.log
+*.bbl
+*.blg
+*.out
+*.toc
+*.synctex.gz
+main_clean.tex
+/main.pdf
+/Writing_Assignments.pdf
+/REINVENT_Boltz_Manuscript.pdf
+.DS_Store

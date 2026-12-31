@@ -1,0 +1,669 @@
+%=======================================================================
+%  REINVENT4 / Boltz-2 Pipeline -- Tutorial 3: Transfer Learning
+%  Compile: pdflatex -> pdflatex   (no bibliography needed)
+%=======================================================================
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{times}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+\usepackage{titlesec}
+
+\definecolor{headblue}{RGB}{31,78,121}
+\definecolor{codebg}{RGB}{245,245,245}
+\definecolor{notebg}{RGB}{255,249,230}
+\definecolor{noteframe}{RGB}{191,143,0}
+\definecolor{tipbg}{RGB}{232,244,252}
+\definecolor{tipframe}{RGB}{41,128,185}
+\definecolor{warnbg}{RGB}{253,237,237}
+\definecolor{warnframe}{RGB}{192,57,43}
+\definecolor{kwblue}{RGB}{0,0,180}
+
+\titleformat{\section}{\large\bfseries\color{headblue}}{\thesection}{0.6em}{}[\vspace{-0.6em}\rule{\textwidth}{0.4pt}]
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{headblue}}{\thesubsubsection}{0.6em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\textsc{REINVENT4 / Boltz-2 Pipeline}}
+\fancyhead[R]{\footnotesize\textsc{Transfer Learning Tutorial}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstdefinestyle{sh}{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=none, breaklines=true, breakatwhitespace=false,
+  columns=fullflexible, keepspaces=true,
+  commentstyle=\color{gray!80}\itshape,
+  morecomment=[l]{\#},
+  showstringspaces=false, xleftmargin=6pt, framexleftmargin=6pt,
+  aboveskip=6pt, belowskip=6pt,
+}
+\lstdefinestyle{toml}{
+  style=sh,
+  morekeywords={true,false},
+  keywordstyle=\color{kwblue},
+}
+\lstset{style=sh}
+
+\newtcolorbox{notebox}[1][]{breakable,enhanced,colback=notebg,colframe=noteframe,
+  boxrule=0.7pt,left=7pt,right=7pt,top=6pt,bottom=6pt,#1}
+\newtcolorbox{tipbox}[1][]{breakable,enhanced,colback=tipbg,colframe=tipframe,
+  boxrule=0.7pt,left=7pt,right=7pt,top=6pt,bottom=6pt,#1}
+\newtcolorbox{warnbox}[1][]{breakable,enhanced,colback=warnbg,colframe=warnframe,
+  boxrule=0.7pt,left=7pt,right=7pt,top=6pt,bottom=6pt,#1}
+
+\setlist[enumerate]{itemsep=3pt,topsep=4pt}
+\setlist[itemize]{itemsep=2pt,topsep=3pt}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Transfer Learning Tutorial}\\[0.4em]
+  {\large Closing the Loop --- Fine-Tuning the Generator on Your Top-$K$ Molecules}\\[0.5em]
+  {\itshape Summer 2026}\\[0.3em]
+  \rule{\textwidth}{0.8pt}
+\end{center}
+
+\tableofcontents
+\vspace{1em}
+
+%=======================================================================
+\section{Overview}
+%=======================================================================
+
+The two previous tutorials got you from an untrained prior to a pile of scored
+molecules. This one spends those scores: it takes the molecules that scored
+best, uses them to \emph{change the generative model's weights}, and hands the
+updated model to Iteration 2. That is the step that closes the loop and makes
+the pipeline iterative rather than a one-shot screen.
+
+This is the last tutorial in the series. After it, every subsequent iteration
+is the same three tutorials repeated with the iteration number incremented.
+
+\begin{notebox}
+\textbf{Scope of this tutorial.} We cover: applying the gate $\tau$,
+selecting the top-$K$ corpus, running the transfer-learning job, choosing a
+checkpoint, and launching Iteration 2's generation. The iterative chemical
+analysis of how molecules change across iterations is a separate piece of work
+and is not covered here.
+\end{notebox}
+
+By the end of this tutorial you will be able to:
+
+\begin{itemize}
+  \item Explain what transfer learning changes that sampling does not.
+  \item Build the top-$K$ training corpus from your docked scores.
+  \item Produce \texttt{topk.smi}, submit the fine-tuning job, and pick which
+        epoch checkpoint to keep.
+  \item Launch Iteration 2 and recognise when fine-tuning has gone wrong.
+\end{itemize}
+
+\begin{notebox}
+\textbf{Prerequisite.} You have completed the \emph{REINVENT4 Generation}
+and \emph{Threshold Calibration \& Docking} tutorials. Your target has
+\texttt{generated\_molecules.csv}, a \texttt{calibration\_results.csv} with a
+chosen $\tau$, and a \texttt{docked\_scores.csv} --- even a partial one. Run
+\texttt{git pull upstream main} before starting so you have this tutorial's new
+scripts.
+\end{notebox}
+
+%=======================================================================
+\section{Part 1: The Big Picture --- Where Transfer Learning Fits}
+%=======================================================================
+
+\subsection{The step that makes the loop a loop}
+
+Everything up to now has been \emph{read-only} with respect to the model. Sampling
+draws molecules from a fixed set of weights; docking scores those molecules;
+neither changes the generator. Transfer learning is the only step in the whole
+pipeline that writes to the model.
+
+The mechanism is deliberately simple. You hand REINVENT4 a few hundred SMILES
+and train the existing model a little further on them. The model's output
+distribution shifts toward the chemistry in that corpus. It is not told
+\emph{why} those molecules were chosen, and it never sees a Boltz-2 score --- the
+selection has already happened by the time training starts. All the intelligence
+lives in \emph{which} molecules you put in the file.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Stage & Changes the model? & Produces \\
+\midrule
+Sampling (\texttt{run\_type = "sampling"}) & No & A CSV of SMILES \\
+Boltz-2 docking & No & Scores per molecule \\
+Gating + top-$K$ selection & No & \texttt{topk.smi} \\
+\textbf{Transfer learning} & \textbf{Yes} & \textbf{A new checkpoint} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{This tutorial's slice of the loop}
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}p{3.6cm}p{6.3cm}p{3.3cm}@{}}
+\toprule
+Pipeline stage & What happens & Covered here? \\
+\midrule
+REINVENT4 generation & Sample 5{,}000 SMILES & Tutorial 1 \\
+Boltz-2 scoring & $p_{\mathrm{bind}}$ and $\log(\mathrm{IC}_{50})$ per molecule & Tutorial 2 \\
+Gating \& top-$K$ & Apply $\tau$, rank by potency, keep $K$ & \textbf{Yes} (Part 3) \\
+Transfer learning & Fine-tune on the top-$K$ corpus & \textbf{Yes} (Parts 4--6) \\
+Iteration 2 generation & Sample from the fine-tuned model & \textbf{Yes} (Part 7) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=======================================================================
+\section{Part 2: Repository Folder Structure}
+%=======================================================================
+
+Two new folders appear, one per target. Iteration 1 gains a
+\texttt{transfer\_learning/} folder; Iteration 2's \texttt{generation/} folder
+is populated for the first time:
+
+\begin{lstlisting}
+REINVENT_Boltz_Pipeline/
+'-- iterations/
+    |-- P38_MAPK14/
+    |   |-- 1/
+    |   |   |-- generation/          <- Tutorial 1, done
+    |   |   |-- docking/             <- Tutorial 2, done
+    |   |   |   '-- docked_scores.csv    <- INPUT to this tutorial
+    |   |   '-- transfer_learning/   <- NEW
+    |   |       |-- gate_and_select.py      <- the script you run
+    |   |       |-- topk.smi                <- OUTPUT: training corpus
+    |   |       |-- topk_detail.csv         <- OUTPUT: commit this
+    |   |       '-- selection_summary.txt   <- OUTPUT: commit this
+    |   '-- 2/
+    |       |-- generate.sh                 <- NEW (iteration 2 sampling)
+    |       '-- generation/
+    |           |-- transfer_learning.toml  <- NEW: the fine-tune config
+    |           |-- transfer_learning.sh    <- NEW: the SLURM job
+    |           |-- sampling.toml           <- NEW: iteration 2 sampling
+    |           |-- reinvent_tl_iter2.chkpt <- OUTPUT: the new model
+    |           '-- generated_molecules.csv <- OUTPUT: iteration 2 molecules
+    '-- CDK2/
+        '-- (identical structure, CDK2 paths)
+\end{lstlisting}
+
+\begin{warnbox}
+\textbf{Do not commit the checkpoints or TensorBoard logs.} A
+\texttt{.chkpt} file is on the order of tens of megabytes, and
+\texttt{save\_every\_n\_epochs = 1} writes one per epoch. Commit only
+\texttt{topk.smi}, \texttt{topk\_detail.csv},
+\texttt{selection\_summary.txt}, the \texttt{.log}/\texttt{.err} files, and
+Iteration 2's \texttt{generated\_molecules.csv}. The checkpoint stays on
+Anvil; anyone who needs it can regenerate it from the corpus.
+\end{warnbox}
+
+%=======================================================================
+\section{Part 3: Gating and Top-$K$ Selection}
+%=======================================================================
+
+\subsection{The gated scoring function}
+
+The research plan defines the score of a molecule $m$ as
+
+\[
+S(m) =
+\begin{cases}
+-\log_{10}\!\big(\widehat{\mathrm{IC}}_{50}(m)\big) & \text{if } p_{\mathrm{bind}}(m) \ge \tau \\[2pt]
+0 & \text{otherwise.}
+\end{cases}
+\]
+
+Two separate ideas are doing work here. The gate $p_{\mathrm{bind}} \ge \tau$ is
+a \emph{hard filter} on confidence: it asks whether Boltz-2 believes the molecule
+binds at all. The ranking by $-\log_{10}(\mathrm{IC}_{50})$ is a \emph{continuous
+preference} over potency among the survivors. A molecule with superb predicted
+potency but a $p_{\mathrm{bind}}$ below the gate is discarded entirely --- high
+predicted potency on a molecule the model does not believe binds is exactly the
+kind of artefact the gate exists to remove.
+
+\begin{notebox}
+\textbf{Why negate the logarithm.} Boltz-2 reports
+\texttt{affinity\_pred\_value} as $\log_{10}$ of the IC$_{50}$ in micromolar,
+where \emph{lower} means more potent. Negating makes higher mean better, so
+ranking descending by $S$ puts the most potent molecules first. No unit
+conversion is involved --- $S$ is just the negated column.
+\end{notebox}
+
+\subsection{What the script does}
+
+\texttt{gate\_and\_select.py}, in order:
+
+\begin{enumerate}
+  \item Drops rows where Boltz-2 failed to produce a score.
+  \item \textbf{Deduplicates by SMILES.} A duplicate would be trained on twice
+        and silently over-weighted.
+  \item Applies the gate, keeping only $p_{\mathrm{bind}} \ge \tau$.
+  \item Computes $S$, sorts descending, takes the top $K$.
+  \item Writes \texttt{topk.smi} (one SMILES per line, no header --- REINVENT4
+        reads the first column), plus a detail CSV and a summary.
+\end{enumerate}
+
+It warns you if $K$ exceeds the gated pool, if the corpus falls below 100
+molecules, or if $K$ consumes more than 80\% of the pool.
+
+\subsection{Setting your parameters}
+
+Edit the three marked lines at the top of the script:
+
+\begin{lstlisting}[style=toml]
+REPO_ROOT = "/anvil/projects/x-bio220114/abcxyz/REINVENT_Boltz_Pipeline"
+TAU   = 0.30   # the calibrated gate for this target
+TOP_K = 200    # must fit inside the gated pool
+\end{lstlisting}
+
+Then run it:
+
+\begin{lstlisting}
+python iterations/<TARGET>/1/transfer_learning/gate_and_select.py
+head -3 iterations/<TARGET>/1/transfer_learning/topk.smi
+wc -l  iterations/<TARGET>/1/transfer_learning/topk.smi
+\end{lstlisting}
+
+The line count must equal your $K$. Copy the printed summary into the
+manuscript's results tracker --- it contains every number that row needs.
+
+%=======================================================================
+\section{Part 4: Anatomy of \texttt{transfer\_learning.toml}}
+%=======================================================================
+
+\begin{lstlisting}[style=toml]
+run_type = "transfer_learning"
+device = "cuda:0"
+tb_logdir = "iterations/P38_MAPK14/2/generation/tb_logs"
+
+[parameters]
+input_model_file  = "iterations/P38_MAPK14/1/generation/reinvent_pubchem.prior"
+smiles_file       = "iterations/P38_MAPK14/1/transfer_learning/topk.smi"
+output_model_file = "iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt"
+
+num_epochs = 10
+batch_size = 50
+save_every_n_epochs = 1
+sample_batch_size = 100
+num_refs = 0
+
+standardize_smiles = true
+randomize_smiles = true
+shuffle_each_epoch = true
+\end{lstlisting}
+
+\noindent
+\scriptsize
+\begin{tabular}{@{}p{3.6cm}p{5.6cm}p{7.0cm}@{}}
+\toprule
+Field & What it controls & Notes \\
+\midrule
+\texttt{run\_type} & REINVENT4 mode & \texttt{"transfer\_learning"} --- the
+only mode that writes weights \\
+\texttt{input\_model\_file} & The model being fine-tuned & Iteration 2: the
+pretrained prior. Iteration 3: the checkpoint \emph{this} run produces \\
+\texttt{smiles\_file} & Training corpus & \texttt{topk.smi}; the first column
+is read \\
+\texttt{output\_model\_file} & Where the new model goes & Lives in Iteration
+2's \texttt{generation/} folder, where its sampling config expects it \\
+\texttt{num\_epochs} & Passes over the corpus & 10 is a reasonable start; see
+the note on over-fitting \\
+\texttt{batch\_size} & Training mini-batch & 50 works for corpora of a few
+hundred \\
+\texttt{save\_every\_n\_epochs} & Checkpoint frequency & \texttt{1} keeps every
+epoch so you can choose afterwards \\
+\texttt{num\_refs} & Similarity diagnostics logged to TensorBoard &
+\texttt{0} is the documented setting for corpora above $\sim$200 molecules \\
+\texttt{standardize\_smiles} & Canonicalise before training & Leave
+\texttt{true} \\
+\texttt{randomize\_smiles} & SMILES augmentation & \texttt{true}: the same
+molecule is shown as different strings, which helps a small corpus \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+\begin{notebox}
+\textbf{There is no learning-rate setting here.} REINVENT4's transfer-learning
+parameters do not expose a learning rate directly; the documented way to
+influence the schedule is an optional \texttt{[scheduler]} section taking
+PyTorch LR-scheduler arguments. For this project, leave it out and control the
+strength of the update through \texttt{num\_epochs} instead --- fewer epochs
+means a gentler nudge.
+\end{notebox}
+
+\begin{warnbox}
+\textbf{Over-fitting is the failure mode to watch.} Too many epochs on a few
+hundred molecules and the model stops generating \emph{molecules like} the
+corpus and starts regenerating \emph{the corpus itself}. The symptom appears in
+Iteration 2: a sharp drop in unique SMILES, or generated molecules that are
+near-duplicates of the training set. Part 6 tells you how to check before
+committing to a checkpoint.
+\end{warnbox}
+
+%=======================================================================
+\section{Part 5: Anatomy of \texttt{transfer\_learning.sh}}
+%=======================================================================
+
+\begin{lstlisting}
+#!/bin/bash
+#SBATCH --job-name=p38_tl_iter2
+#SBATCH --output=iterations/P38_MAPK14/2/generation/tl_%j.log
+#SBATCH --error=iterations/P38_MAPK14/2/generation/tl_%j.err
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=8G
+#SBATCH --time=1:00:00
+#SBATCH --partition=gpu
+#SBATCH --gpus-per-node=1
+#SBATCH --account=bio220114-gpu
+
+source ~/.bashrc
+conda activate reinvent4
+
+cd /anvil/projects/x-bio220114/abcxyz/REINVENT_Boltz_Pipeline
+
+mkdir -p iterations/P38_MAPK14/2/generation
+
+CORPUS=iterations/P38_MAPK14/1/transfer_learning/topk.smi
+if [ ! -s "$CORPUS" ]; then
+    echo "ERROR: $CORPUS is missing or empty."
+    exit 1
+fi
+echo "Training corpus: $(wc -l < "$CORPUS") molecules"
+
+reinvent -l iterations/P38_MAPK14/2/generation/tl.log \
+         iterations/P38_MAPK14/2/generation/transfer_learning.toml
+\end{lstlisting}
+
+The shape is the one you already know from \texttt{generate.sh}. Two
+differences worth noting:
+
+\begin{itemize}
+  \item \texttt{--time=1:00:00}. Fine-tuning a few hundred molecules for ten
+        epochs is far cheaper than sampling 5{,}000 --- it typically finishes in
+        minutes. The hour is slack, not an estimate.
+  \item The corpus guard. If \texttt{topk.smi} is missing or empty, the job
+        exits with a readable message instead of a REINVENT4 stack trace forty
+        lines deep.
+\end{itemize}
+
+\begin{notebox}
+\textbf{Same two rules as every other job in this pipeline.} Change
+\texttt{abcxyz} to your own personal folder code, and make sure the
+\texttt{--output}/\texttt{--error} directory exists \emph{before} you call
+\texttt{sbatch} --- SLURM opens those files before any line of the script runs.
+\end{notebox}
+
+%=======================================================================
+\section{Part 6: Running Transfer Learning, Step by Step}
+%=======================================================================
+
+Replace \texttt{<TARGET>} with \texttt{CDK2} or \texttt{P38\_MAPK14} and
+\texttt{<yourcode>} with your personal folder code throughout.
+
+\begin{enumerate}
+
+\item \textbf{Get the latest templates.}
+\begin{lstlisting}
+cd /anvil/projects/x-bio220114/<yourcode>/REINVENT_Boltz_Pipeline
+git pull upstream main
+\end{lstlisting}
+
+\item \textbf{Set $\tau$ and $K$, then build the corpus.}
+\begin{lstlisting}
+conda activate reinvent4
+nano iterations/<TARGET>/1/transfer_learning/gate_and_select.py
+# edit REPO_ROOT, TAU, TOP_K
+python iterations/<TARGET>/1/transfer_learning/gate_and_select.py
+wc -l iterations/<TARGET>/1/transfer_learning/topk.smi
+\end{lstlisting}
+The line count must equal your $K$. If the script warns that fewer molecules
+passed the gate than you asked for, stop and raise it rather than continuing
+with a short corpus.
+
+\item \textbf{Personalise the fine-tuning scripts.}
+\begin{lstlisting}
+nano iterations/<TARGET>/2/generation/transfer_learning.sh
+# change abcxyz -> <yourcode> in the cd line
+\end{lstlisting}
+
+\item \textbf{Pre-create the output folder and submit.}
+\begin{lstlisting}
+mkdir -p iterations/<TARGET>/2/generation
+sbatch iterations/<TARGET>/2/generation/transfer_learning.sh
+squeue -u $USER
+\end{lstlisting}
+
+\item \textbf{Check it trained.}
+\begin{lstlisting}
+cat iterations/<TARGET>/2/generation/tl_<jobid>.log
+ls -la iterations/<TARGET>/2/generation/*.chkpt*
+\end{lstlisting}
+You should see the corpus size echoed at the top, a per-epoch loss progression,
+and one checkpoint per epoch. \textbf{Loss should fall and then flatten.} If it
+is still dropping steeply at the last epoch the model may be under-trained; if
+it drops to near zero, it has memorised the corpus.
+
+\item \textbf{Choose which checkpoint to use.} With
+\texttt{save\_every\_n\_epochs = 1} you have ten. The final epoch is the most
+strongly biased toward the corpus and therefore the most likely to have
+over-fitted. A practical approach is to take a middle checkpoint (epoch 5--7)
+as the default, and compare against the last one only if Iteration 2's
+diversity looks wrong.
+
+\begin{tipbox}
+\textbf{Cheap sanity check before committing to a checkpoint.} Point
+Iteration 2's \texttt{sampling.toml} at your candidate, sample a small batch
+(set \texttt{num\_smiles = 200}), and count unique SMILES and how many appear
+verbatim in \texttt{topk.smi}. Near-100\% uniqueness and almost no verbatim
+reproduction means the checkpoint generalised. Heavy duplication means
+over-fitting --- step back an epoch or two and retest. Remember to set
+\texttt{num\_smiles} back to 5{,}000 afterwards.
+\end{tipbox}
+
+\item \textbf{Record the outcome.} Note $\tau$, $K$, the corpus size, the
+number of epochs, and which checkpoint you chose. Every one of those is needed
+to reproduce the run, and all of them go in the manuscript.
+
+\item \textbf{Stage and commit --- summary files only.}
+\begin{lstlisting}
+git status
+git add iterations/<TARGET>/1/transfer_learning/topk.smi
+git add iterations/<TARGET>/1/transfer_learning/topk_detail.csv
+git add iterations/<TARGET>/1/transfer_learning/selection_summary.txt
+git add iterations/<TARGET>/2/generation/tl_<jobid>.log
+git commit -m "<TARGET> iter1: gating (tau, K) + transfer learning to iter2 model"
+git push origin main
+\end{lstlisting}
+Then open a Pull Request against the shared repo, same as every other step.
+
+\end{enumerate}
+
+%=======================================================================
+\section{Part 7: Launching Iteration 2}
+%=======================================================================
+
+The loop closes here. Iteration 2's \texttt{sampling.toml} is identical to
+Iteration 1's except for one line:
+
+\begin{lstlisting}[style=toml]
+# Iteration 1 sampled from the untouched prior:
+# model_file = "iterations/P38_MAPK14/1/generation/reinvent_pubchem.prior"
+
+# Iteration 2 samples from the fine-tuned checkpoint:
+model_file = "iterations/P38_MAPK14/2/generation/reinvent_tl_iter2.chkpt"
+\end{lstlisting}
+
+Everything else --- \texttt{run\_type = "sampling"},
+\texttt{num\_smiles = 5000}, \texttt{unique\_molecules = true} --- is unchanged.
+
+\begin{lstlisting}
+nano iterations/<TARGET>/2/generation/sampling.toml   # set your checkpoint
+nano iterations/<TARGET>/2/generate.sh                # set <yourcode>
+mkdir -p iterations/<TARGET>/2/generation
+sbatch iterations/<TARGET>/2/generate.sh
+\end{lstlisting}
+
+When it finishes, compare Iteration 2's output against Iteration 1's before
+going any further:
+
+\begin{lstlisting}
+wc -l iterations/<TARGET>/1/generation/generated_molecules.csv
+wc -l iterations/<TARGET>/2/generation/generated_molecules.csv
+\end{lstlisting}
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}p{4.6cm}p{4.3cm}p{4.5cm}@{}}
+\toprule
+Observation & Interpretation & Action \\
+\midrule
+Row count similar to Iteration 1 & Healthy --- the model still explores & Proceed to docking \\
+Row count moderately lower & Mild narrowing, often expected & Proceed; note it \\
+Row count sharply lower & Diversity collapse from over-fitting & Use an earlier checkpoint \\
+Many molecules identical to \texttt{topk.smi} & Memorisation & Use an earlier checkpoint, or fewer epochs \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+From here, Iteration 2 repeats Tutorial 2 (docking) and then this tutorial
+again, with \texttt{1}$\rightarrow$\texttt{2} and \texttt{2}$\rightarrow$\texttt{3}
+throughout. Iteration 3's \texttt{input\_model\_file} is Iteration 2's
+checkpoint, not the prior --- each round starts from the last one, which is what
+makes the improvement compound.
+
+%=======================================================================
+\section{Part 8: Personalizing the Templates --- Checklist}
+%=======================================================================
+
+\noindent
+\scriptsize
+\begin{tabular}{@{}p{6.4cm}p{3.1cm}p{6.7cm}@{}}
+\toprule
+File & Field & What to change \\
+\midrule
+\texttt{1/transfer\_learning/gate\_and\_select.py} & \texttt{REPO\_ROOT} & Your personal folder code \\
+\texttt{1/transfer\_learning/gate\_and\_select.py} & \texttt{TAU}, \texttt{TOP\_K} & Your calibrated gate and corpus size \\
+\texttt{2/generation/transfer\_learning.sh} & \texttt{cd} line & Your personal folder code \\
+\texttt{2/generation/transfer\_learning.toml} & \texttt{input\_model\_file} & Iteration 3+: the previous checkpoint \\
+\texttt{2/generation/sampling.toml} & \texttt{model\_file} & The checkpoint you chose \\
+\texttt{2/generate.sh} & \texttt{cd} line & Your personal folder code \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+%=======================================================================
+\section{Part 9: Common Errors \& Troubleshooting}
+%=======================================================================
+
+\noindent\textbf{1. \texttt{ERROR: topk.smi is missing or empty}}
+
+\smallskip
+The guard in \texttt{transfer\_learning.sh} fired. Either
+\texttt{gate\_and\_select.py} was never run, or no molecule passed $\tau$. Run
+\texttt{check\_coverage.py} and lower $\tau$ if the gated pool is empty.
+
+\medskip
+\noindent\textbf{2. \texttt{gate\_and\_select.py} warns that $K$ was reduced}
+
+\smallskip
+Fewer molecules passed $\tau$ than the $K$ you asked for, so the corpus is
+shorter than intended. Do not quietly accept a corpus below 100 molecules ---
+raise it with the team before fine-tuning.
+
+\medskip
+\noindent\textbf{3. Loss drops to almost zero within a few epochs}
+
+\smallskip
+The corpus is too small or the schedule too long, and the model is memorising.
+Use an earlier checkpoint and reduce \texttt{num\_epochs} for the next
+iteration.
+
+\medskip
+\noindent\textbf{4. Iteration 2 generates far fewer unique molecules}
+
+\smallskip
+Diversity collapse --- the classic over-fitting symptom. Fall back to an earlier
+checkpoint. If every checkpoint shows it, the corpus was too small or too
+chemically narrow; lower $\tau$ to admit a broader set next round.
+
+\medskip
+\noindent\textbf{5. \texttt{FileNotFoundError} on the prior or the corpus}
+
+\smallskip
+Same root cause as in the previous tutorials: the \texttt{cd} line or
+\texttt{REPO\_ROOT} still points at someone else's personal folder, so the
+relative paths resolve against the wrong repo root. Fix it per Part 8.
+
+\medskip
+\noindent\textbf{6. Job vanishes from \texttt{squeue} with no log}
+
+\smallskip
+The \texttt{--output}/\texttt{--error} directory did not exist at submission
+time. Create it and resubmit:
+\begin{lstlisting}
+mkdir -p iterations/<TARGET>/2/generation
+\end{lstlisting}
+
+\medskip
+\noindent\textbf{7. ``MisconfigurationException: No supported gpu backend found!''}
+
+\smallskip
+The script was executed directly instead of submitted. Use \texttt{sbatch}; the
+login node has no GPU.
+
+\medskip
+\noindent\textbf{8. \texttt{SyntaxError: invalid character} after editing a config}
+
+\smallskip
+Curly quotes from copy-pasting out of a PDF or chat window. Re-type the quotes
+directly in the terminal.
+
+%=======================================================================
+\section*{Quick Reference}
+\addcontentsline{toc}{section}{Quick Reference}
+%=======================================================================
+
+\noindent
+\scriptsize
+\begin{tabular}{@{}p{4.3cm}p{11.9cm}@{}}
+\toprule
+Task & Command \\
+\midrule
+Pull latest templates & \texttt{git pull upstream main} \\
+Build the top-$K$ corpus & \texttt{python iterations/<TARGET>/1/transfer\_learning/gate\_and\_select.py} \\
+Verify corpus size & \texttt{wc -l iterations/<TARGET>/1/transfer\_learning/topk.smi} \\
+Pre-create output folder & \texttt{mkdir -p iterations/<TARGET>/2/generation} \\
+Submit fine-tuning job & \texttt{sbatch iterations/<TARGET>/2/generation/transfer\_learning.sh} \\
+Check job queue & \texttt{squeue -u \$USER} \\
+Check job status (browser) & \url{https://ondemand.anvil.rcac.purdue.edu/pun/sys/dashboard} \\
+View training log & \texttt{cat iterations/<TARGET>/2/generation/tl\_<jobid>.log} \\
+List checkpoints & \texttt{ls -la iterations/<TARGET>/2/generation/*.chkpt*} \\
+Submit Iteration 2 generation & \texttt{sbatch iterations/<TARGET>/2/generate.sh} \\
+Compare batch sizes & \texttt{wc -l iterations/<TARGET>/*/generation/generated\_molecules.csv} \\
+Cancel a job & \texttt{scancel <job\_id>} \\
+Stage summary outputs & \texttt{git add iterations/<TARGET>/1/transfer\_learning/topk*} \\
+Commit & \texttt{git commit -m "message"} \\
+Push to your fork & \texttt{git push origin main} \\
+Open a Pull Request & shared repo $\rightarrow$ Pull requests $\rightarrow$ New pull request $\rightarrow$ compare across forks \\
+\bottomrule
+\end{tabular}
+\normalsize
+
+\end{document}
